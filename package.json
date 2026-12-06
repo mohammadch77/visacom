@@ -1,0 +1,11 @@
+{
+  "name": "visacam",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "وب‌سایت تک‌صفحه‌ای ویزاکام (VisaCam) — آینده‌ای بکام با ویزاکام",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  }
+}

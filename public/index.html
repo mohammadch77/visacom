@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ویزاکام (VisaCam) | آینده‌ای بکام با ویزاکام</title>
+  <meta name="description" content="ویزاکام — خدمات تخصصی ویزا و اقامت، بازرگانی و تجارت بین‌المللی، و جذب سرمایه‌گذاری داخلی و خارجی از سال ۲۰۱۲. آینده‌ای بکام با ویزاکام." />
+  <meta name="theme-color" content="#05140C" />
+  <link rel="icon" type="image/jpeg" href="/images/visacam-logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <!-- پس‌زمینه اتمسفریک لوکس سبز زمردی و طلایی -->
+  <div class="ambient-stage" aria-hidden="true">
+    <div class="ambient-orb ambient-orb--top"></div>
+    <div class="ambient-orb ambient-orb--right"></div>
+    <div class="ambient-orb ambient-orb--left"></div>
+    <div class="ambient-grid"></div>
+    <svg class="ambient-arc" viewBox="0 0 1200 500" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M-80 420 C 260 120, 940 120, 1280 420" stroke="url(#goldArc)" stroke-width="1" stroke-dasharray="4 8" opacity="0.28" />
+      <path d="M40 480 C 340 210, 860 210, 1160 480" stroke="url(#goldArc)" stroke-width="0.75" opacity="0.16" />
+      <defs>
+        <linearGradient id="goldArc" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#D4AF37" stop-opacity="0" />
+          <stop offset="50%" stop-color="#F3E5AB" stop-opacity="0.9" />
+          <stop offset="100%" stop-color="#D4AF37" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+    </svg>
+  </div>
+
+  <!-- نوار ناوبری لوکس و ریسپانسیو (Header) -->
+  <nav class="top-navbar" aria-label="منوی اصلی ویزاکام">
+    <div class="top-navbar-inner">
+      <a href="#top" class="nav-brand-link" aria-label="صفحه اصلی ویزاکام">
+        <span class="nav-logo-frame">
+          <img src="/images/visacam-logo.jpg" alt="لوگوی ویزاکام" width="42" height="42" />
+        </span>
+        <span class="nav-brand-text">
+          <strong>ویزاکام</strong>
+          <small>آینده‌ای بکام با ویزاکام</small>
+        </span>
+      </a>
+
+      <ul class="nav-links" role="menubar">
+        <li role="none"><button type="button" class="nav-link-btn" data-nav-modal="blog" role="menuitem">وبلاگ</button></li>
+        <li role="none"><button type="button" class="nav-link-btn" data-nav-modal="about" role="menuitem">درباره ما</button></li>
+        <li role="none"><button type="button" class="nav-link-btn" data-nav-modal="contact" role="menuitem">تماس با ما</button></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button type="button" class="nav-account-btn" data-nav-modal="account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span>حساب کاربری</span>
+        </button>
+
+        <button type="button" class="nav-burger-btn" id="mobile-menu-toggle" aria-label="باز کردن منوی موبایل" aria-expanded="false" aria-controls="mobile-drawer">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- منوی کشویی موبایل -->
+    <div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
+      <div class="mobile-drawer-inner">
+        <button type="button" class="mobile-nav-item" data-nav-modal="blog">وبلاگ</button>
+        <button type="button" class="mobile-nav-item" data-nav-modal="about">درباره ما</button>
+        <button type="button" class="mobile-nav-item" data-nav-modal="contact">تماس با ما</button>
+        <button type="button" class="mobile-nav-account" data-nav-modal="account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span>ورود به حساب کاربری</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- بدنه اصلی تک‌صفحه‌ای -->
+  <div class="page-shell" id="top">
+    <!-- بخش هیرو برند -->
+    <header class="brand-header">
+      <div class="brand-identity">
+        <div class="logo-medallion">
+          <img src="/images/visacam-logo.jpg" alt="لوگوی رسمی ویزاکام" width="82" height="82" />
+        </div>
+        <div class="brand-titles">
+          <div class="brand-row">
+            <h1 class="brand-name">ویزاکام</h1>
+            <span class="heritage-badge">تأسیس ۲۰۱۲</span>
+          </div>
+          <div class="brand-slogan-wrap">
+            <span class="slogan-line" aria-hidden="true"></span>
+            <p class="brand-slogan">آینده‌ای بکام با ویزاکام</p>
+            <span class="slogan-line" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+
+      <p class="hero-lead">
+        حوزه مورد نظر خود را انتخاب کنید و با تکمیل فرم کوتاه روی همین صفحه، ارزیابی تخصصی خود را مستقیماً برای کارشناسان ویزاکام ارسال نمایید.
+      </p>
+
+      <div class="trust-strip" aria-label="ویژگی‌های خدمات ویزاکام">
+        <span class="trust-pill"><span class="trust-dot"></span>ارزیابی تخصصی در کمتر از ۶۰ ثانیه</span>
+        <span class="trust-pill"><span class="trust-dot"></span>ارسال آنی به کارشناسان تلگرام و بله</span>
+        <span class="trust-pill"><span class="trust-dot"></span>بیش از یک دهه تجربه بین‌المللی</span>
+      </div>
+    </header>
+
+    <!-- بخش مرکزی: ۳ باکس اصلی خدمات با چیدمان RTL (راست: ویزا، وسط: بازرگانی، چپ: سرمایه‌گذاری) -->
+    <main class="services-stage" id="services-stage">
+      <section class="services-grid" id="services-grid" aria-label="خدمات اصلی ویزاکام">
+        <!-- باکس‌ها توسط ماژول ServiceBox.js با انیمیشن ورود پلکانی ساخته می‌شوند -->
+      </section>
+    </main>
+  </div>
+
+  <!-- فوتر حرفه‌ای و ریسپانسیو ویزاکام -->
+  <footer class="luxury-footer">
+    <div class="luxury-footer-inner">
+      <div class="footer-grid">
+        <!-- ستون ۱: هویت برند -->
+        <div class="footer-col footer-col--brand">
+          <div class="footer-logo-row">
+            <span class="footer-logo-box">
+              <img src="/images/visacam-logo.jpg" alt="ویزاکام" width="46" height="46" />
+            </span>
+            <div>
+              <div class="footer-brand-title">ویزاکام <span>(VisaCam)</span></div>
+              <div class="footer-brand-slogan">آینده‌ای بکام با ویزاکام</div>
+            </div>
+          </div>
+          <p class="footer-about-text">
+            مجموعه تخصصی ویزا و اقامت، بازرگانی بین‌المللی و جذب سرمایه‌گذاری داخلی و خارجی؛ همراه مطمئن شما در مسیرهای فرامرزی از سال ۲۰۱۲.
+          </p>
+        </div>
+
+        <!-- ستون ۲: خدمات اصلی -->
+        <div class="footer-col">
+          <h3 class="footer-heading">خدمات تخصصی</h3>
+          <ul class="footer-list">
+            <li><button type="button" class="footer-link-btn" data-footer-service="visa">ویزا و اقامت</button></li>
+            <li><button type="button" class="footer-link-btn" data-footer-service="commerce">بازرگانی و تجارت</button></li>
+            <li><button type="button" class="footer-link-btn" data-footer-service="investment">جذب سرمایه‌گذاری داخلی و خارجی</button></li>
+          </ul>
+        </div>
+
+        <!-- ستون ۳: دسترسی سریع -->
+        <div class="footer-col">
+          <h3 class="footer-heading">دسترسی سریع</h3>
+          <ul class="footer-list">
+            <li><button type="button" class="footer-link-btn" data-nav-modal="blog">وبلاگ و مقالات</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav-modal="about">درباره ما</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav-modal="contact">تماس با ما</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav-modal="account">حساب کاربری</button></li>
+          </ul>
+        </div>
+
+        <!-- ستون ۴: ارتباط مستقیم و پیام‌رسان‌ها -->
+        <div class="footer-col">
+          <h3 class="footer-heading">ارتباط سریع کارشناسان</h3>
+          <div class="footer-channel-cards">
+            <div class="footer-channel-pill">
+              <span class="channel-dot"></span>
+              <span>پشتیبانی آنی ربات تلگرام و بله</span>
+            </div>
+            <div class="footer-channel-pill">
+              <span class="channel-dot"></span>
+              <span>شنبه تا چهارشنبه ۹ تا ۱۸ | پنج‌شنبه ۹ تا ۱۴</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- نوار پایانی فوتر و کپی‌رایت -->
+      <div class="footer-bottom-bar">
+        <span class="footer-copy">© ۲۰۱۲ – ۲۰۲۶ ویزاکام (VisaCam) — تمامی حقوق محفوظ است.</span>
+        <span class="footer-credit">
+          طراحی شده با 💚 توسط:
+          <a href="https://www.scenestudio.ir" target="_blank" rel="noopener noreferrer" class="credit-link">سن استودیو</a>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- لایه هم‌پوشان (Overlay) اختصاصی فرم‌ها و بخش‌های ناوبری روی همین صفحه -->
+  <div id="overlay-root" class="overlay-backdrop" role="dialog" aria-modal="true" aria-hidden="true"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
