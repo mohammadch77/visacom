@@ -72,10 +72,16 @@ export function createServiceOverlay(overlayRoot) {
       })
       .join("");
 
+    const otherLabelHtml = question.otherLabel
+      ? `<label class="conditional-label" for="other-${question.name}">${escapeHtml(question.otherLabel)}</label>`
+      : "";
+
     const otherHtml = question.otherOption
       ? `
         <div class="conditional-input-wrap" data-other-wrap="${question.name}">
+          ${otherLabelHtml}
           <input
+            id="other-${question.name}"
             type="text"
             class="text-input"
             name="other_${question.name}"

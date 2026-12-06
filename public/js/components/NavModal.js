@@ -73,22 +73,6 @@ const NAV_PAGES = {
       </div>
     `,
   },
-  account: {
-    kicker: "پنل اختصاصی مشتریان",
-    title: "ورود به حساب کاربری ویزاکام",
-    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
-    bodyHtml: `
-      <form class="account-login-form" id="account-login-form" novalidate>
-        <p class="account-desc">برای پیگیری وضعیت پرونده مهاجرتی، محموله‌های بازرگانی یا طرح‌های سرمایه‌گذاری، شماره موبایل خود را وارد کنید.</p>
-        <div class="field-group">
-          <label class="field-label" for="account-phone">شماره موبایل <span class="req-star">*</span></label>
-          <input id="account-phone" type="tel" inputmode="tel" class="text-input ltr-input" placeholder="09123456789" maxlength="15" required />
-        </div>
-        <div class="account-feedback" id="account-feedback" role="status"></div>
-        <button type="submit" class="submit-btn" style="width: 100%;">دریافت کد تأیید یک‌بارمصرف</button>
-      </form>
-    `,
-  },
 };
 
 export function createNavModal(overlayRoot) {
@@ -129,24 +113,6 @@ export function createNavModal(overlayRoot) {
 
     const closeBtn = overlayRoot.querySelector("[data-close-nav]");
     if (closeBtn) closeBtn.addEventListener("click", close);
-
-    const loginForm = overlayRoot.querySelector("#account-login-form");
-    if (loginForm) {
-      loginForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const phoneEl = loginForm.querySelector("#account-phone");
-        const feedback = loginForm.querySelector("#account-feedback");
-        const val = (phoneEl?.value || "").trim();
-        if (!/^09\d{9}$/.test(val)) {
-          feedback.className = "account-feedback is-error";
-          feedback.textContent = "لطفاً شماره موبایل معتبر با فرمت 09123456789 وارد کنید.";
-          return;
-        }
-        feedback.className = "account-feedback is-success";
-        feedback.textContent =
-          "سرویس پنل مشتریان ویزاکام به زودی به پیامک متصل می‌شود. هم‌اکنون می‌توانید از فرم‌های صفحه اصلی اقدام کنید.";
-      });
-    }
 
     requestAnimationFrame(() => {
       overlayRoot.classList.add("is-open");
