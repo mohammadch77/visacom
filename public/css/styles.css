@@ -247,6 +247,7 @@ body.overlay-open {
   font-family: inherit;
   font-size: 0.85rem;
   font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
   transition: transform 220ms var(--ease-luxury), background 220ms ease, border-color 220ms ease, box-shadow 220ms ease, color 220ms ease;
 }
@@ -257,6 +258,14 @@ body.overlay-open {
   border-color: var(--accent-gold-light);
   background: linear-gradient(135deg, rgba(212, 175, 55, 0.3), rgba(212, 175, 55, 0.12));
   box-shadow: 0 6px 20px rgba(212, 175, 55, 0.22);
+}
+
+.nav-link-btn.is-active {
+  background: var(--accent-gold-gradient);
+  border-color: var(--accent-gold-light);
+  color: #06140c;
+  font-weight: 800;
+  box-shadow: 0 6px 22px rgba(212, 175, 55, 0.28);
 }
 
 .nav-actions {
@@ -319,22 +328,31 @@ body.overlay-open {
 }
 
 .mobile-nav-item {
+  display: block;
   width: 100%;
   text-align: right;
   padding: 11px 14px;
   border-radius: 11px;
-  border: 1px solid rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(212, 175, 55, 0.18);
   background: rgba(10, 31, 20, 0.55);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 0.92rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .mobile-nav-item:hover {
-  border-color: rgba(212, 175, 55, 0.42);
+  border-color: rgba(212, 175, 55, 0.45);
   color: var(--accent-gold-light);
+}
+
+.mobile-nav-item.is-active {
+  background: var(--accent-gold-gradient);
+  border-color: var(--accent-gold-light);
+  color: #06140c;
+  font-weight: 800;
 }
 
 .mobile-nav-account {
@@ -948,12 +966,14 @@ body.overlay-open {
 }
 
 .footer-link-btn {
+  display: inline-block;
   border: none;
   background: transparent;
   padding: 2px 0;
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 0.85rem;
+  text-decoration: none;
   cursor: pointer;
   text-align: right;
   transition: color 200ms ease, transform 200ms ease;

@@ -47,6 +47,8 @@ const MIME_TYPES = {
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
   ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
 };
 
 function sendJson(res, statusCode, body) {
@@ -115,7 +117,22 @@ async function handleSubmitLead(req, res) {
     });
   }
 
-  const service = getServiceById(body.serviceId);
+  const isContact = body.serviceId === "contact";
+  const service = isContact
+    ? {
+        id: "contact",
+        title: "پیام تماس با ما",
+        questions: [
+          {
+            name: "subject",
+            label: "موضوع پیام",
+            type: "radio",
+            required: true,
+          },
+        ],
+      }
+    : getServiceById(body.serviceId);
+
   if (!service) {
     return sendJson(res, 400, {
       ok: false,
@@ -172,10 +189,22 @@ async function handleSubmitLead(req, res) {
   }
 }
 
+const CLEAN_ROUTES = {
+  "/": "/index.html",
+  "/blog": "/blog.html",
+  "/about": "/about.html",
+  "/contact": "/contact.html",
+};
+
 async function handleStatic(req, res) {
   const urlObj = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   let reqPath = decodeURIComponent(urlObj.pathname);
-  if (reqPath === "/") reqPath = "/index.html";
+  if (reqPath.length > 1 && reqPath.endsWith("/")) {
+    reqPath = reqPath.slice(0, -1);
+  }
+  if (CLEAN_ROUTES[reqPath]) {
+    reqPath = CLEAN_ROUTES[reqPath];
+  }
 
   const resolvedPath = path.normalize(path.join(PUBLIC_DIR, reqPath));
   if (!resolvedPath.startsWith(PUBLIC_DIR)) {

@@ -1,10 +1,9 @@
 import { SERVICES, getServiceById } from "./data.js";
 import { mountServiceBoxes } from "./components/ServiceBox.js";
 import { createServiceOverlay } from "./components/ServiceOverlay.js";
-import { createNavModal } from "./components/NavModal.js";
 
 /**
- * نقطه ورود تک‌صفحه‌ای وب‌سایت ویزاکام (VisaCam)
+ * نقطه ورود صفحه اصلی وب‌سایت ویزاکام (VisaCam)
  */
 document.addEventListener("DOMContentLoaded", () => {
   const gridEl = document.getElementById("services-grid");
@@ -15,8 +14,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!gridEl || !overlayRoot) return;
 
   const serviceOverlay = createServiceOverlay(overlayRoot);
-  const navModal = createNavModal(overlayRoot);
-  let activeModalKind = null; // "service" | "nav" | null
 
   function closeMobileMenu() {
     if (!mobileToggle || !mobileDrawer) return;
@@ -30,25 +27,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const service = getServiceById(serviceId);
     if (!service) return;
     closeMobileMenu();
-    activeModalKind = "service";
     serviceOverlay.open(service);
-  }
-
-  function openNavPage(pageKey) {
-    closeMobileMenu();
-    activeModalKind = "nav";
-    navModal.open(pageKey);
   }
 
   // ساخت ۳ باکس اصلی خدمات
   mountServiceBoxes(gridEl, SERVICES, openService);
-
-  // اتصال دکمه‌های هدر و فوتر (وبلاگ، درباره ما، تماس با ما، حساب کاربری)
-  document.querySelectorAll("[data-nav-modal]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      openNavPage(btn.dataset.navModal);
-    });
-  });
 
   // اتصال لینک خدمات در فوتر به همان Overlay صفحه اصلی
   document.querySelectorAll("[data-footer-service]").forEach((btn) => {
@@ -68,21 +51,15 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // بستن NavModal با کلید Escape یا کلیک روی پس‌زمینه تیره
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      closeMobileMenu();
-      if (activeModalKind === "nav" && overlayRoot.classList.contains("is-open")) {
-        navModal.close();
-        activeModalKind = null;
-      }
-    }
+    if (e.key === "Escape") closeMobileMenu();
   });
 
-  overlayRoot.addEventListener("click", (e) => {
-    if (e.target === overlayRoot && activeModalKind === "nav") {
-      navModal.close();
-      activeModalKind = null;
-    }
-  });
+  // پشتیبانی از باز شدن مستقیم فرم از صفحات وبلاگ، درباره ما و تماس با ما (مثلاً /?service=visa)
+  const params = new URLSearchParams(window.location.search);
+  const requestedService = params.get("service");
+  if (requestedService && getServiceById(requestedService)) {
+    window.setTimeout(() => openService(requestedService), 420);
+    window.history.replaceState({}, "", "/");
+  }
 });
