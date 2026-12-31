@@ -5,9 +5,20 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-import { getServiceById } from "./public/js/data.js";
 import { validateLeadSubmission } from "./public/js/validation.js";
-import { dispatchLead } from "./server/messenger.mjs";
+import { createStore, LEAD_STATUSES } from "./server/store.mjs";
+import {
+  verifyPassword,
+  createSessionToken,
+  getAdminSession,
+  buildSessionCookie,
+  buildClearSessionCookie,
+  checkLoginRateLimit,
+  recordLoginFailure,
+  clearLoginFailures,
+} from "./server/auth.mjs";
+import { dispatchLead, testBotConnections, formatJalaliNow } from "./server/messenger.mjs";
+import { createTelegramBotEngine } from "./server/telegram-bot.mjs";
 import { checkRateLimit, recordSubmission } from "./server/rate-limiter.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -15,7 +26,7 @@ const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = path.join(__dirname, "data");
 
-// بارگذاری خودکار فایل .env در صورت وجود (بدون نیاز به پکیج خارجی)
+// بارگذاری خودکار فایل .env در صورت وجود
 function loadEnvFile() {
   const envPath = path.join(__dirname, ".env");
   if (!fs.existsSync(envPath)) return;
@@ -35,6 +46,12 @@ function loadEnvFile() {
 
 loadEnvFile();
 
+const store = createStore(DATA_DIR);
+await store.init();
+
+const tgEngine = createTelegramBotEngine(store);
+tgEngine.startOrReload();
+
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -51,17 +68,35 @@ const MIME_TYPES = {
   ".xml": "application/xml; charset=utf-8",
 };
 
-function sendJson(res, statusCode, body) {
+const CLEAN_ROUTES = {
+  "/": "/index.html",
+  "/blog": "/blog.html",
+  "/about": "/about.html",
+  "/contact": "/contact.html",
+  "/admin": "/admin.html",
+};
+
+function getClientIp(req) {
+  return (
+    req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() ||
+    req.socket.remoteAddress ||
+    "unknown"
+  );
+}
+
+function sendJson(res, statusCode, body, extraHeaders = {}) {
   const json = JSON.stringify(body);
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(json),
+    "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
+    ...extraHeaders,
   });
   res.end(json);
 }
 
-async function readJsonBody(req, maxBytes = 64 * 1024) {
+async function readJsonBody(req, maxBytes = 512 * 1024) {
   return new Promise((resolve, reject) => {
     let total = 0;
     const chunks = [];
@@ -86,29 +121,37 @@ async function readJsonBody(req, maxBytes = 64 * 1024) {
   });
 }
 
-async function handleSubmitLead(req, res) {
-  const clientIp =
-    req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() ||
-    req.socket.remoteAddress ||
-    "unknown";
+function requireAdmin(req, res) {
+  const { admin } = store.getSettings();
+  const session = getAdminSession(req, admin.sessionSecret);
+  if (!session || session.u !== admin.username) {
+    sendJson(res, 401, { ok: false, error: "دسترسی غیرمجاز — لطفاً وارد پنل مدیریت شوید." });
+    return null;
+  }
+  return session;
+}
 
+// ============================================================================
+// Public Lead Submission (/api/submit-lead)
+// ============================================================================
+async function handleSubmitLead(req, res) {
+  const clientIp = getClientIp(req);
   const rate = checkRateLimit(clientIp);
   if (!rate.allowed) {
     return sendJson(res, 429, {
       ok: false,
-      error: `تعداد درخواست‌های شما به حد مجاز رسیده است. لطفاً پس از چند دقیقه دوباره تلاش کنید.`,
+      error: "تعداد درخواست‌های شما به حد مجاز رسیده است. لطفاً پس از چند دقیقه دوباره تلاش کنید.",
       retryAfterSec: rate.retryAfterSec,
     });
   }
 
   let body;
   try {
-    body = await readJsonBody(req);
+    body = await readJsonBody(req, 64 * 1024);
   } catch (err) {
     return sendJson(res, 400, { ok: false, error: err.message });
   }
 
-  // بررسی فیلد مخفی Honeypot ضداسپم
   if (body.website && String(body.website).trim().length > 0) {
     return sendJson(res, 200, {
       ok: true,
@@ -122,22 +165,12 @@ async function handleSubmitLead(req, res) {
     ? {
         id: "contact",
         title: "پیام تماس با ما",
-        questions: [
-          {
-            name: "subject",
-            label: "موضوع پیام",
-            type: "radio",
-            required: true,
-          },
-        ],
+        questions: [{ name: "subject", label: "موضوع پیام", type: "radio", required: true }],
       }
-    : getServiceById(body.serviceId);
+    : store.getServiceById(body.serviceId);
 
   if (!service) {
-    return sendJson(res, 400, {
-      ok: false,
-      error: "خدمت انتخاب‌شده معتبر نیست.",
-    });
+    return sendJson(res, 400, { ok: false, error: "خدمت انتخاب‌شده معتبر نیست." });
   }
 
   const validation = validateLeadSubmission(service, body);
@@ -150,55 +183,317 @@ async function handleSubmitLead(req, res) {
   }
 
   const referenceId = `VC-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  const timestamp = formatJalaliNow();
+
+  const leadPayload = {
+    fullName: String(body.fullName).trim(),
+    phone: validation.cleanedPhone,
+    notes: String(body.notes || "").trim(),
+    answers: body.answers || {},
+    status: "new",
+  };
 
   try {
-    const result = await dispatchLead({
+    const dispatch = await dispatchLead({
       service,
-      lead: {
-        fullName: String(body.fullName).trim(),
-        phone: validation.cleanedPhone,
-        notes: String(body.notes || "").trim(),
-        answers: body.answers || {},
-      },
+      lead: leadPayload,
       referenceId,
-      dataDir: DATA_DIR,
+      timestamp,
+      botConfig: store.getBotConfig(),
     });
 
-    if (!result.ok) {
-      return sendJson(res, 502, {
-        ok: false,
-        error: "ارسال به پیام‌رسان‌ها موقتاً با اختلال مواجه شد، اما درخواست شما ثبت گردید. لطفاً لحظاتی بعد تلاش کنید.",
-        referenceId,
-      });
-    }
+    await store.addLead({
+      id: referenceId,
+      referenceId,
+      timestamp,
+      createdAt: new Date().toISOString(),
+      serviceId: service.id,
+      serviceTitle: service.title,
+      fullName: leadPayload.fullName,
+      phone: leadPayload.phone,
+      answers: leadPayload.answers,
+      notes: leadPayload.notes,
+      status: "new",
+      claimedBy: "",
+      adminNote: "",
+      delivery: dispatch.delivery,
+    });
 
     recordSubmission(clientIp);
 
     return sendJson(res, 200, {
       ok: true,
       referenceId,
-      timestamp: result.timestamp,
-      delivery: result.delivery,
+      timestamp,
+      delivery: dispatch.delivery,
     });
   } catch (err) {
     console.error("[VisaCam API Error]", err);
-    return sendJson(res, 500, {
-      ok: false,
-      error: "خطای داخلی سرور هنگام ثبت درخواست رخ داد.",
-    });
+    return sendJson(res, 500, { ok: false, error: "خطای داخلی سرور هنگام ثبت درخواست رخ داد." });
   }
 }
 
-const CLEAN_ROUTES = {
-  "/": "/index.html",
-  "/blog": "/blog.html",
-  "/about": "/about.html",
-  "/contact": "/contact.html",
-};
+// ============================================================================
+// Admin API Router (/api/admin/*)
+// ============================================================================
+async function handleAdminApi(req, res, pathname) {
+  const ip = getClientIp(req);
 
-async function handleStatic(req, res) {
-  const urlObj = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-  let reqPath = decodeURIComponent(urlObj.pathname);
+  // Login
+  if (pathname === "/api/admin/login" && req.method === "POST") {
+    const rl = checkLoginRateLimit(ip);
+    if (!rl.allowed) {
+      return sendJson(res, 429, {
+        ok: false,
+        error: "تعداد تلاش‌های ناموفق زیاد بوده است. لطفاً دقایقی دیگر تلاش کنید.",
+      });
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req, 16 * 1024);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+
+    const { admin } = store.getSettings();
+    const userOk = String(body.username || "").trim() === admin.username;
+    const passOk = verifyPassword(body.password || "", admin.passwordHash);
+
+    if (!userOk || !passOk) {
+      recordLoginFailure(ip);
+      return sendJson(res, 401, { ok: false, error: "نام کاربری یا رمز عبور نادرست است." });
+    }
+
+    clearLoginFailures(ip);
+    const token = createSessionToken(admin.username, admin.sessionSecret);
+    const isHttps = req.headers["x-forwarded-proto"] === "https";
+    return sendJson(
+      res,
+      200,
+      { ok: true, username: admin.username },
+      { "Set-Cookie": buildSessionCookie(token, isHttps) }
+    );
+  }
+
+  // Logout
+  if (pathname === "/api/admin/logout" && req.method === "POST") {
+    return sendJson(res, 200, { ok: true }, { "Set-Cookie": buildClearSessionCookie() });
+  }
+
+  // Auth Check
+  if (pathname === "/api/admin/me" && req.method === "GET") {
+    const { admin } = store.getSettings();
+    const session = getAdminSession(req, admin.sessionSecret);
+    if (!session || session.u !== admin.username) {
+      return sendJson(res, 200, { authenticated: false });
+    }
+    return sendJson(res, 200, { authenticated: true, username: admin.username });
+  }
+
+  // Protected routes below
+  const session = requireAdmin(req, res);
+  if (!session) return;
+
+  // Overview stats + bot status
+  if (pathname === "/api/admin/overview" && req.method === "GET") {
+    return sendJson(res, 200, {
+      ok: true,
+      stats: store.getStats(),
+      botRuntime: tgEngine.getStatus(),
+      recentLeads: store.getLeads().slice(0, 8),
+      statuses: LEAD_STATUSES,
+    });
+  }
+
+  // Leads list
+  if (pathname === "/api/admin/leads" && req.method === "GET") {
+    return sendJson(res, 200, {
+      ok: true,
+      leads: store.getLeads(),
+      statuses: LEAD_STATUSES,
+    });
+  }
+
+  // Export Leads CSV (UTF-8 BOM for Persian Excel)
+  if (pathname === "/api/admin/leads/export" && req.method === "GET") {
+    const leads = store.getLeads();
+    const csvEscape = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const header = [
+      "کد پیگیری",
+      "تاریخ ثبت",
+      "بخش",
+      "نام و نام خانوادگی",
+      "شماره تماس",
+      "وضعیت",
+      "مسئول پیگیری",
+      "پاسخ‌های فرم",
+      "توضیحات متقاضی",
+      "یادداشت کارشناس",
+    ];
+    const rows = leads.map((l) => {
+      const answersStr = Object.entries(l.answers || {})
+        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join("، ") : v}`)
+        .join(" | ");
+      return [
+        l.referenceId,
+        l.timestamp,
+        l.serviceTitle,
+        l.fullName,
+        l.phone,
+        l.status,
+        l.claimedBy || "",
+        answersStr,
+        l.notes || "",
+        l.adminNote || "",
+      ]
+        .map(csvEscape)
+        .join(",");
+    });
+    const csv = "\uFEFF" + [header.map(csvEscape).join(","), ...rows].join("\r\n");
+    const buf = Buffer.from(csv, "utf8");
+    res.writeHead(200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="visacam-leads.csv"',
+      "Content-Length": buf.length,
+    });
+    res.end(buf);
+    return;
+  }
+
+  // Single lead actions: PATCH /api/admin/leads/:id, DELETE /api/admin/leads/:id, POST /api/admin/leads/:id/resend
+  if (pathname.startsWith("/api/admin/leads/")) {
+    const parts = pathname.replace("/api/admin/leads/", "").split("/");
+    const leadId = decodeURIComponent(parts[0] || "");
+    const action = parts[1] || "";
+
+    if (action === "resend" && req.method === "POST") {
+      const lead = store.getLeadById(leadId);
+      if (!lead) return sendJson(res, 404, { ok: false, error: "درخواست یافت نشد." });
+      const service =
+        store.getServiceById(lead.serviceId) || {
+          id: lead.serviceId,
+          title: lead.serviceTitle,
+          questions: [],
+        };
+      const dispatch = await dispatchLead({
+        service,
+        lead,
+        referenceId: lead.referenceId,
+        timestamp: lead.timestamp,
+        botConfig: store.getBotConfig(),
+      });
+      const updated = await store.updateLead(lead.referenceId, { delivery: dispatch.delivery });
+      return sendJson(res, 200, { ok: true, lead: updated, delivery: dispatch.delivery });
+    }
+
+    if (req.method === "PATCH") {
+      const body = await readJsonBody(req, 32 * 1024);
+      const updated = await store.updateLead(leadId, body);
+      if (!updated) return sendJson(res, 404, { ok: false, error: "درخواست یافت نشد." });
+      return sendJson(res, 200, { ok: true, lead: updated });
+    }
+
+    if (req.method === "DELETE") {
+      const deleted = await store.deleteLead(leadId);
+      if (!deleted) return sendJson(res, 404, { ok: false, error: "درخواست یافت نشد." });
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+
+  // Services & Form Builder
+  if (pathname === "/api/admin/services") {
+    if (req.method === "GET") {
+      return sendJson(res, 200, { ok: true, services: store.getServices() });
+    }
+    if (req.method === "PUT") {
+      const body = await readJsonBody(req);
+      if (!Array.isArray(body.services) || body.services.length === 0) {
+        return sendJson(res, 400, { ok: false, error: "ساختار خدمات معتبر نیست." });
+      }
+      const saved = await store.saveServices(body.services);
+      return sendJson(res, 200, { ok: true, services: saved });
+    }
+  }
+
+  // Blog CMS
+  if (pathname === "/api/admin/blog") {
+    if (req.method === "GET") {
+      return sendJson(res, 200, { ok: true, articles: store.getArticles() });
+    }
+    if (req.method === "PUT") {
+      const body = await readJsonBody(req);
+      if (!Array.isArray(body.articles)) {
+        return sendJson(res, 400, { ok: false, error: "ساختار مقالات معتبر نیست." });
+      }
+      const saved = await store.saveArticles(body.articles);
+      return sendJson(res, 200, { ok: true, articles: saved });
+    }
+  }
+
+  // Bot settings & recipients
+  if (pathname === "/api/admin/bot") {
+    if (req.method === "GET") {
+      return sendJson(res, 200, {
+        ok: true,
+        bot: store.getBotConfig(),
+        runtime: tgEngine.getStatus(),
+      });
+    }
+    if (req.method === "PUT") {
+      const body = await readJsonBody(req);
+      const saved = await store.saveBotConfig({
+        telegramToken: String(body.telegramToken ?? "").trim(),
+        telegramPollingEnabled: body.telegramPollingEnabled !== false,
+        baleToken: String(body.baleToken ?? "").trim(),
+        welcomeMessage: String(body.welcomeMessage ?? "").slice(0, 1000),
+        telegramRecipients: Array.isArray(body.telegramRecipients) ? body.telegramRecipients : [],
+        baleRecipients: Array.isArray(body.baleRecipients) ? body.baleRecipients : [],
+      });
+      tgEngine.startOrReload();
+      return sendJson(res, 200, { ok: true, bot: saved, runtime: tgEngine.getStatus() });
+    }
+  }
+
+  // Test Bot Connection
+  if (pathname === "/api/admin/bot/test" && req.method === "POST") {
+    const testResult = await testBotConnections(store.getBotConfig());
+    return sendJson(res, 200, { ok: true, result: testResult });
+  }
+
+  // Security / Change Admin Password
+  if (pathname === "/api/admin/security" && req.method === "PUT") {
+    const body = await readJsonBody(req, 16 * 1024);
+    const { admin } = store.getSettings();
+    if (!verifyPassword(body.currentPassword || "", admin.passwordHash)) {
+      return sendJson(res, 400, { ok: false, error: "رمز عبور فعلی صحیح نیست." });
+    }
+    if (body.newPassword && String(body.newPassword).length < 6) {
+      return sendJson(res, 400, { ok: false, error: "رمز عبور جدید باید حداقل ۶ کاراکتر باشد." });
+    }
+    const updated = await store.updateAdminCredentials({
+      username: body.username,
+      newPassword: body.newPassword,
+    });
+    const newSecret = store.getSettings().admin.sessionSecret;
+    const token = createSessionToken(updated.username, newSecret);
+    const isHttps = req.headers["x-forwarded-proto"] === "https";
+    return sendJson(
+      res,
+      200,
+      { ok: true, username: updated.username },
+      { "Set-Cookie": buildSessionCookie(token, isHttps) }
+    );
+  }
+
+  return sendJson(res, 404, { ok: false, error: "مسیر API یافت نشد." });
+}
+
+// ============================================================================
+// Static File Handler
+// ============================================================================
+async function handleStatic(req, res, pathname) {
+  let reqPath = decodeURIComponent(pathname);
   if (reqPath.length > 1 && reqPath.endsWith("/")) {
     reqPath = reqPath.slice(0, -1);
   }
@@ -234,14 +529,32 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === "POST" && req.url?.startsWith("/api/submit-lead")) {
-    return handleSubmitLead(req, res);
+  const urlObj = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const { pathname } = urlObj;
+
+  try {
+    // Public dynamic CMS APIs
+    if (pathname === "/api/public/services" && req.method === "GET") {
+      return sendJson(res, 200, { ok: true, services: store.getServices() });
+    }
+    if (pathname === "/api/public/blog" && req.method === "GET") {
+      return sendJson(res, 200, { ok: true, articles: store.getArticles({ publishedOnly: true }) });
+    }
+    if (pathname === "/api/submit-lead" && req.method === "POST") {
+      return await handleSubmitLead(req, res);
+    }
+    if (pathname.startsWith("/api/admin/")) {
+      return await handleAdminApi(req, res, pathname);
+    }
+    if (req.method === "GET" || req.method === "HEAD") {
+      return await handleStatic(req, res, pathname);
+    }
+    res.writeHead(405);
+    res.end("Method Not Allowed");
+  } catch (err) {
+    console.error("[Server Unhandled Error]", err);
+    sendJson(res, 500, { ok: false, error: "خطای غیرمنتظره سرور." });
   }
-  if (req.method === "GET" || req.method === "HEAD") {
-    return handleStatic(req, res);
-  }
-  res.writeHead(405);
-  res.end("Method Not Allowed");
 });
 
 server.listen(PORT, HOST, () => {

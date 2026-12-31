@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>پنل مدیریت جامع ویزاکام (VisaCam Admin)</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#05140C" />
+  <link rel="icon" type="image/jpeg" href="/images/visacam-logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body class="admin-body">
+  <div class="ambient-stage" aria-hidden="true">
+    <div class="ambient-orb ambient-orb--top"></div>
+    <div class="ambient-orb ambient-orb--right"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <!-- صفحه ورود امن به پنل ادمین -->
+  <section id="login-view" class="admin-login-screen">
+    <div class="admin-login-card">
+      <div class="logo-medallion" style="margin: 0 auto 14px;">
+        <img src="/images/visacam-logo.jpg" alt="ویزاکام" width="76" height="76" />
+      </div>
+      <h1>پنل مدیریت ویزاکام</h1>
+      <p class="login-sub">مدیریت هوشمند درخواست‌ها، فرم‌ساز، وبلاگ و ربات تلگرام و بله</p>
+
+      <form id="admin-login-form" class="admin-form-stack" novalidate>
+        <div class="field-group">
+          <label class="field-label" for="login-user">نام کاربری</label>
+          <input id="login-user" name="username" type="text" class="text-input ltr-input" autocomplete="username" placeholder="admin" required />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="login-pass">رمز عبور</label>
+          <input id="login-pass" name="password" type="password" class="text-input ltr-input" autocomplete="current-password" placeholder="••••••••" required />
+        </div>
+        <div id="login-error" class="form-alert"></div>
+        <button type="submit" id="login-submit-btn" class="submit-btn" style="width: 100%;">ورود به پنل مدیریت</button>
+      </form>
+
+      <a href="/" class="login-back-link">بازگشت به وب‌سایت ویزاکام</a>
+    </div>
+  </section>
+
+  <!-- محیط اصلی داشبورد ادمین -->
+  <div id="dashboard-view" class="admin-layout is-hidden">
+    <!-- سایدبار راست -->
+    <aside id="admin-sidebar" class="admin-sidebar" aria-label="منوی مدیریت">
+      <div class="sidebar-brand">
+        <span class="nav-logo-frame">
+          <img src="/images/visacam-logo.jpg" alt="ویزاکام" width="40" height="40" />
+        </span>
+        <div>
+          <strong>پنل ویزاکام</strong>
+          <small>مرکز کنترل و ربات</small>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button type="button" class="sidebar-link is-active" data-tab="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
+          <span>داشبورد و آمار</span>
+        </button>
+
+        <button type="button" class="sidebar-link" data-tab="leads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>درخواست‌ها (CRM)</span>
+          <span class="sidebar-badge" id="new-leads-badge">0</span>
+        </button>
+
+        <button type="button" class="sidebar-link" data-tab="forms">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>فرم‌ساز و ۳ خدمت</span>
+        </button>
+
+        <button type="button" class="sidebar-link" data-tab="blog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8"/><path d="M8 11h6"/></svg>
+          <span>مدیریت وبلاگ</span>
+        </button>
+
+        <button type="button" class="sidebar-link" data-tab="bot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          <span>ربات تلگرام و بله</span>
+        </button>
+
+        <button type="button" class="sidebar-link" data-tab="security">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>امنیت و حساب ادمین</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/" target="_blank" rel="noopener noreferrer" class="sidebar-util-link">مشاهده سایت زنده ↗</a>
+        <button type="button" id="logout-btn" class="sidebar-logout-btn">خروج از پنل</button>
+      </div>
+    </aside>
+
+    <div id="sidebar-scrim" class="sidebar-scrim"></div>
+
+    <!-- بدنه اصلی داشبورد -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="topbar-right">
+          <button type="button" id="sidebar-toggle" class="topbar-burger" aria-label="منو">☰</button>
+          <div>
+            <h2 id="topbar-title">داشبورد و آمار لحظه‌ای</h2>
+            <small id="topbar-user">خوش آمدید</small>
+          </div>
+        </div>
+        <div class="topbar-left">
+          <span id="bot-status-pill" class="status-pill status-pill--warn">در حال بررسی ربات...</span>
+          <button type="button" id="refresh-btn" class="admin-ghost-btn">بروزرسانی ↻</button>
+        </div>
+      </header>
+
+      <main class="admin-content">
+        <!-- تب ۱: داشبورد -->
+        <section class="admin-tab is-active" data-panel="overview">
+          <div class="kpi-grid" id="kpi-grid"></div>
+          <div class="overview-split">
+            <div class="admin-card">
+              <div class="card-head-row">
+                <h3>تفکیک درخواست‌ها بر اساس خدمت</h3>
+                <span class="muted-tag">زنده</span>
+              </div>
+              <div id="service-bars" class="service-bars"></div>
+            </div>
+            <div class="admin-card">
+              <div class="card-head-row">
+                <h3>وضعیت موتور ربات تلگرام و بله</h3>
+                <button type="button" class="admin-ghost-btn" data-jump-tab="bot">تنظیمات ربات</button>
+              </div>
+              <div id="overview-bot-box" class="bot-mini-box"></div>
+            </div>
+          </div>
+          <div class="admin-card">
+            <div class="card-head-row">
+              <h3>آخرین درخواست‌های ثبت‌شده</h3>
+              <button type="button" class="admin-ghost-btn" data-jump-tab="leads">مشاهده همه</button>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>کد</th>
+                    <th>متقاضی</th>
+                    <th>شماره تماس</th>
+                    <th>بخش</th>
+                    <th>وضعیت</th>
+                    <th>زمان ثبت</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-leads-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- تب ۲: مدیریت درخواست‌ها (CRM) -->
+        <section class="admin-tab" data-panel="leads">
+          <div class="admin-card toolbar-card">
+            <div class="crm-filters">
+              <input type="search" id="leads-search" class="text-input" placeholder="جستجو نام، شماره یا کد پیگیری..." />
+              <select id="leads-service-filter" class="select-input">
+                <option value="all">همه خدمات</option>
+                <option value="visa">ویزا و اقامت</option>
+                <option value="commerce">بازرگانی و تجارت</option>
+                <option value="investment">جذب سرمایه‌گذاری</option>
+                <option value="contact">تماس با ما</option>
+              </select>
+              <select id="leads-status-filter" class="select-input">
+                <option value="all">همه وضعیت‌ها</option>
+                <option value="new">جدید</option>
+                <option value="in_progress">در حال پیگیری</option>
+                <option value="contacted">تماس گرفته شد</option>
+                <option value="done">تکمیل / مختومه</option>
+                <option value="archived">بایگانی</option>
+              </select>
+            </div>
+            <a href="/api/admin/leads/export" class="gold-btn-sm">خروجی اکسل (CSV)</a>
+          </div>
+
+          <div class="admin-card">
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>کد پیگیری</th>
+                    <th>نام متقاضی</th>
+                    <th>شماره تماس</th>
+                    <th>بخش</th>
+                    <th>وضعیت</th>
+                    <th>مسئول</th>
+                    <th>زمان ثبت</th>
+                    <th>عملیات</th>
+                  </tr>
+                </thead>
+                <tbody id="all-leads-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- تب ۳: فرم‌ساز و مدیریت ۳ باکس -->
+        <section class="admin-tab" data-panel="forms">
+          <div class="admin-card toolbar-card">
+            <div class="service-tabs" id="form-service-tabs"></div>
+            <button type="button" id="save-services-btn" class="gold-btn-sm">ذخیره و انتشار آنی روی سایت</button>
+          </div>
+          <div id="form-builder-root" class="builder-stack"></div>
+        </section>
+
+        <!-- تب ۴: مدیریت وبلاگ -->
+        <section class="admin-tab" data-panel="blog">
+          <div class="admin-card toolbar-card">
+            <div>
+              <h3 style="margin:0;">مقالات مجله ویزاکام</h3>
+              <small style="color:var(--text-muted);">هر تغییری بلافاصله در صفحه /blog منتشر می‌شود</small>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button type="button" id="add-article-btn" class="admin-ghost-btn">+ افزودن مقاله جدید</button>
+              <button type="button" id="save-blog-btn" class="gold-btn-sm">ذخیره کل تغییرات وبلاگ</button>
+            </div>
+          </div>
+          <div id="blog-admin-list" class="blog-admin-grid"></div>
+        </section>
+
+        <!-- تب ۵: ربات تلگرام و بله -->
+        <section class="admin-tab" data-panel="bot">
+          <div id="bot-runtime-banner" class="admin-card bot-banner"></div>
+
+          <div class="bot-config-grid">
+            <div class="admin-card">
+              <div class="card-head-row">
+                <h3>تنظیمات توکن و موتور ربات</h3>
+                <button type="button" id="test-bot-btn" class="admin-ghost-btn">تست اتصال و ارسال پیام آزمایشی</button>
+              </div>
+              <div class="admin-form-stack">
+                <div class="field-group">
+                  <label class="field-label" for="bot-tg-token">توکن ربات تلگرام (از @BotFather)</label>
+                  <div class="secret-row">
+                    <input id="bot-tg-token" type="password" class="text-input ltr-input" placeholder="123456789:AAH..." />
+                    <button type="button" class="admin-ghost-btn" data-toggle-pass="bot-tg-token">نمایش</button>
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <input type="checkbox" id="bot-tg-polling" />
+                  <span>فعال‌سازی موتور تعاملی ربات تلگرام (منوی /start، آمار /stats و دکمه‌های پیگیری زنده)</span>
+                </label>
+
+                <div class="field-group">
+                  <label class="field-label" for="bot-bale-token">توکن ربات بله (اختیاری — tapi.bale.ai)</label>
+                  <div class="secret-row">
+                    <input id="bot-bale-token" type="password" class="text-input ltr-input" placeholder="Bale Bot Token..." />
+                    <button type="button" class="admin-ghost-btn" data-toggle-pass="bot-bale-token">نمایش</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="bot-welcome">پیام خوش‌آمدگویی منوی /start مدیران</label>
+                  <textarea id="bot-welcome" class="text-area" style="min-height:80px;"></textarea>
+                </div>
+
+                <div id="bot-test-output" class="bot-test-output is-hidden"></div>
+              </div>
+            </div>
+
+            <div class="admin-card">
+              <div class="card-head-row">
+                <h3>افزودن مدیر / گیرنده جدید</h3>
+                <span class="muted-tag">تلگرام یا بله</span>
+              </div>
+              <form id="add-recipient-form" class="admin-form-stack">
+                <div class="field-group">
+                  <label class="field-label" for="rec-platform">پیام‌رسان</label>
+                  <select id="rec-platform" class="select-input">
+                    <option value="telegram">تلگرام (Telegram)</option>
+                    <option value="bale">بله (Bale)</option>
+                  </select>
+                </div>
+                <div class="field-grid-2">
+                  <div class="field-group">
+                    <label class="field-label" for="rec-name">نام مدیر / کانال</label>
+                    <input id="rec-name" type="text" class="text-input" placeholder="مثلاً: دکتر ذوقی" required />
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="rec-username">یوزرنیم (اختیاری)</label>
+                    <input id="rec-username" type="text" class="text-input ltr-input" placeholder="@username" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="rec-chatid">شناسه عددی (Chat ID)</label>
+                  <input id="rec-chatid" type="text" class="text-input ltr-input" placeholder="538152370 یا -100..." required />
+                </div>
+                <button type="submit" class="admin-ghost-btn" style="width:100%;">+ افزودن به لیست گیرندگان</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- لیست مدیران تلگرام -->
+          <div class="admin-card">
+            <div class="card-head-row">
+              <h3>مدیران و گیرندگان ربات تلگرام (۳ مدیر پیش‌فرض ثبت شده‌اند)</h3>
+              <button type="button" id="save-bot-btn" class="gold-btn-sm">ذخیره و راه‌اندازی ربات</button>
+            </div>
+            <div id="tg-recipients-list" class="recipients-grid"></div>
+          </div>
+
+          <!-- لیست گیرندگان بله -->
+          <div class="admin-card">
+            <div class="card-head-row">
+              <h3>گیرندگان ربات بله (Bale)</h3>
+              <span class="muted-tag">tapi.bale.ai</span>
+            </div>
+            <div id="bale-recipients-list" class="recipients-grid"></div>
+          </div>
+        </section>
+
+        <!-- تب ۶: امنیت -->
+        <section class="admin-tab" data-panel="security">
+          <div class="admin-card" style="max-width: 560px;">
+            <h3 style="margin-top:0;">تغییر نام کاربری و رمز عبور پنل ادمین</h3>
+            <form id="security-form" class="admin-form-stack">
+              <div class="field-group">
+                <label class="field-label" for="sec-user">نام کاربری ادمین</label>
+                <input id="sec-user" type="text" class="text-input ltr-input" required />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sec-curr">رمز عبور فعلی</label>
+                <input id="sec-curr" type="password" class="text-input ltr-input" required />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sec-new">رمز عبور جدید (حداقل ۶ کاراکتر)</label>
+                <input id="sec-new" type="password" class="text-input ltr-input" placeholder="در صورت تغییر وارد کنید" />
+              </div>
+              <button type="submit" class="gold-btn-sm">ذخیره اطلاعات امنیتی</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- مودال عمومی ادمین (جزئیات درخواست / ویرایشگر مقاله) -->
+  <div id="admin-modal" class="overlay-backdrop" role="dialog" aria-modal="true" aria-hidden="true"></div>
+
+  <!-- اعلان شناور (Toast) -->
+  <div id="admin-toast" class="admin-toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

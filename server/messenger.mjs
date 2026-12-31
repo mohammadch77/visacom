@@ -1,11 +1,9 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-
 /**
- * سرویس ارسال موازی و امن اطلاعات به ربات تلگرام و ربات بله + ثبت لاگ پشتیبان
+ * سرویس ارسال موازی و چندگیرنده به ربات تلگرام و ربات بله
+ * پشتیبانی از روتینگ بر اساس نوع خدمت و دکمه‌های شیشه‌ای تعاملی در تلگرام
  */
 
-function escapeHtml(text = "") {
+export function escapeHtml(text = "") {
   return String(text)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -33,9 +31,21 @@ export function formatJalaliNow() {
   }
 }
 
+export function getStatusLabel(status) {
+  const map = {
+    new: "🆕 جدید",
+    in_progress: "⏳ در حال پیگیری",
+    contacted: "📞 تماس گرفته شد",
+    done: "✅ تکمیل / مختومه",
+    archived: "📦 بایگانی",
+  };
+  return map[status] || status;
+}
+
 export function buildFormattedMessage(service, lead, referenceId, timestamp) {
   const detailsLines = [];
-  for (const q of service.questions) {
+  const questions = Array.isArray(service?.questions) ? service.questions : [];
+  for (const q of questions) {
     const val = lead.answers?.[q.name];
     if (Array.isArray(val) && val.length > 0) {
       detailsLines.push(`• <b>${escapeHtml(q.label)}:</b> ${escapeHtml(val.join("، "))}`);
@@ -44,21 +54,35 @@ export function buildFormattedMessage(service, lead, referenceId, timestamp) {
     }
   }
 
+  // اگر فیلدی خارج از لیست سؤالات فعلی بود هم نمایش داده شود
+  if (detailsLines.length === 0 && lead.answers && typeof lead.answers === "object") {
+    for (const [k, v] of Object.entries(lead.answers)) {
+      const str = Array.isArray(v) ? v.join("، ") : String(v || "").trim();
+      if (str) detailsLines.push(`• <b>${escapeHtml(k)}:</b> ${escapeHtml(str)}`);
+    }
+  }
+
   const notesBlock = lead.notes
     ? `\n📝 <b>توضیحات متقاضی:</b>\n«${escapeHtml(lead.notes)}»`
     : `\n📝 <b>توضیحات متقاضی:</b> —`;
+
+  const statusLine = lead.status
+    ? `\n🏷 <b>وضعیت فعلی:</b> ${escapeHtml(getStatusLabel(lead.status))}${
+        lead.claimedBy ? ` (${escapeHtml(lead.claimedBy)})` : ""
+      }`
+    : "";
 
   const htmlMessage = [
     `📌 <b>درخواست جدید از وب‌سایت ویزاکام</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
     `🆔 <b>کد پیگیری:</b> <code>${escapeHtml(referenceId)}</code>`,
-    `📂 <b>بخش انتخاب‌شده:</b> ${escapeHtml(service.title)}`,
+    `📂 <b>بخش انتخاب‌شده:</b> ${escapeHtml(service?.title || lead.serviceTitle || "درخواست")}`,
     `👤 <b>نام و نام خانوادگی:</b> ${escapeHtml(lead.fullName)}`,
     `📞 <b>شماره تماس:</b> <code>${escapeHtml(lead.phone)}</code>`,
-    `🕒 <b>زمان ثبت:</b> ${escapeHtml(timestamp)}`,
+    `🕒 <b>زمان ثبت:</b> ${escapeHtml(timestamp)}${statusLine}`,
     ``,
     `📋 <b>جزئیات ارزیابی:</b>`,
-    ...detailsLines,
+    ...(detailsLines.length ? detailsLines : ["• —"]),
     notesBlock,
     `━━━━━━━━━━━━━━━━━━━━━━`,
     `✨ <i>آینده‌ای بکام با ویزاکام</i>`,
@@ -73,13 +97,22 @@ export function buildFormattedMessage(service, lead, referenceId, timestamp) {
   return { htmlMessage, plainMessage };
 }
 
-async function sendToTelegram(htmlMessage, referenceId) {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
-  if (!token || !chatId) {
-    return { status: "not_configured" };
-  }
+export function buildLeadInlineKeyboard(referenceId) {
+  return {
+    inline_keyboard: [
+      [
+        { text: "⏳ در حال پیگیری", callback_data: `status:in_progress:${referenceId}` },
+        { text: "📞 تماس گرفته شد", callback_data: `status:contacted:${referenceId}` },
+      ],
+      [
+        { text: "✅ تکمیل / مختومه", callback_data: `status:done:${referenceId}` },
+        { text: "📊 پنل ادمین", url: "https://www.visaleaks.ir/admin" },
+      ],
+    ],
+  };
+}
 
+async function sendTelegramOne(token, chatId, htmlMessage, replyMarkup) {
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -87,34 +120,19 @@ async function sendToTelegram(htmlMessage, referenceId) {
       chat_id: chatId,
       text: htmlMessage,
       parse_mode: "HTML",
-      reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: "✅ پیگیری شد توسط من",
-              callback_data: `claimed:${referenceId}`,
-            },
-          ],
-        ],
-      },
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     }),
     signal: AbortSignal.timeout(12000),
   });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Telegram API ${res.status}: ${errText}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    throw new Error(data.description || `HTTP ${res.status}`);
   }
-  return { status: "sent" };
+  return data.result;
 }
 
-async function sendToBale(plainMessage) {
-  const token = process.env.BALE_BOT_TOKEN?.trim();
-  const chatId = process.env.BALE_CHAT_ID?.trim();
-  if (!token || !chatId) {
-    return { status: "not_configured" };
-  }
-
+async function sendBaleOne(token, chatId, plainMessage) {
   const res = await fetch(`https://tapi.bale.ai/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -125,70 +143,149 @@ async function sendToBale(plainMessage) {
     signal: AbortSignal.timeout(12000),
   });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Bale API ${res.status}: ${errText}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.description || `HTTP ${res.status}`);
   }
-  return { status: "sent" };
+  return data.result;
 }
 
-export async function dispatchLead({ service, lead, referenceId, dataDir }) {
-  const timestamp = formatJalaliNow();
-  const { htmlMessage, plainMessage } = buildFormattedMessage(
-    service,
-    lead,
-    referenceId,
-    timestamp
-  );
+function recipientMatchesService(recipient, serviceId) {
+  if (!recipient.active || !recipient.chatId) return false;
+  if (!Array.isArray(recipient.services) || recipient.services.length === 0) return true;
+  return recipient.services.includes(serviceId);
+}
 
-  // ارسال موازی به تلگرام و بله با تاب‌آوری خطا (Promise.allSettled)
-  const [tgResult, baleResult] = await Promise.allSettled([
-    sendToTelegram(htmlMessage, referenceId),
-    sendToBale(plainMessage),
+export async function dispatchLead({ service, lead, referenceId, timestamp, botConfig }) {
+  const ts = timestamp || formatJalaliNow();
+  const { htmlMessage, plainMessage } = buildFormattedMessage(service, lead, referenceId, ts);
+  const replyMarkup = buildLeadInlineKeyboard(referenceId);
+
+  const tgToken = (botConfig?.telegramToken || "").trim();
+  const baleToken = (botConfig?.baleToken || "").trim();
+
+  const tgTargets = tgToken
+    ? (botConfig.telegramRecipients || []).filter((r) => recipientMatchesService(r, service.id))
+    : [];
+  const baleTargets = baleToken
+    ? (botConfig.baleRecipients || []).filter((r) => recipientMatchesService(r, service.id))
+    : [];
+
+  const tgPromises = tgTargets.map(async (r) => {
+    try {
+      await sendTelegramOne(tgToken, r.chatId, htmlMessage, replyMarkup);
+      return { name: r.name, chatId: r.chatId, status: "sent" };
+    } catch (err) {
+      return { name: r.name, chatId: r.chatId, status: `failed: ${err.message}` };
+    }
+  });
+
+  const balePromises = baleTargets.map(async (r) => {
+    try {
+      await sendBaleOne(baleToken, r.chatId, plainMessage);
+      return { name: r.name, chatId: r.chatId, status: "sent" };
+    } catch (err) {
+      return { name: r.name, chatId: r.chatId, status: `failed: ${err.message}` };
+    }
+  });
+
+  const [tgResults, baleResults] = await Promise.all([
+    Promise.all(tgPromises),
+    Promise.all(balePromises),
   ]);
 
+  const tgSentCount = tgResults.filter((x) => x.status === "sent").length;
+  const baleSentCount = baleResults.filter((x) => x.status === "sent").length;
+
   const delivery = {
-    telegram:
-      tgResult.status === "fulfilled"
-        ? tgResult.value.status
-        : `failed: ${tgResult.reason?.message || "unknown"}`,
-    bale:
-      baleResult.status === "fulfilled"
-        ? baleResult.value.status
-        : `failed: ${baleResult.reason?.message || "unknown"}`,
+    telegram: !tgToken
+      ? "not_configured"
+      : tgTargets.length === 0
+      ? "no_active_recipients"
+      : tgSentCount > 0
+      ? "sent"
+      : "failed",
+    bale: !baleToken
+      ? "not_configured"
+      : baleTargets.length === 0
+      ? "no_active_recipients"
+      : baleSentCount > 0
+      ? "sent"
+      : "failed",
+    telegramDetails: tgResults,
+    baleDetails: baleResults,
   };
-
-  // ثبت پشتیبان امن در فایل لاگ محلی تا هیچ سرنخی از دست نرود
-  await fs.mkdir(dataDir, { recursive: true });
-  const logEntry = {
-    referenceId,
-    timestamp,
-    createdAt: new Date().toISOString(),
-    serviceId: service.id,
-    serviceTitle: service.title,
-    fullName: lead.fullName,
-    phone: lead.phone,
-    answers: lead.answers,
-    notes: lead.notes,
-    delivery,
-    formattedMessage: plainMessage,
-  };
-
-  await fs.appendFile(
-    path.join(dataDir, "leads.jsonl"),
-    JSON.stringify(logEntry) + "\n",
-    "utf8"
-  );
-
-  const anyConfigured =
-    Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) ||
-    Boolean(process.env.BALE_BOT_TOKEN && process.env.BALE_CHAT_ID);
-
-  const anySent = delivery.telegram === "sent" || delivery.bale === "sent";
 
   return {
-    ok: !anyConfigured || anySent,
+    ok: true, // درخواست همیشه در دیتابیس/CRM ذخیره می‌شود
     delivery,
-    timestamp,
+    timestamp: ts,
+    plainMessage,
   };
+}
+
+export async function testBotConnections(botConfig) {
+  const result = {
+    telegram: { configured: false, botInfo: null, recipients: [], error: null },
+    bale: { configured: false, recipients: [], error: null },
+  };
+
+  const tgToken = (botConfig?.telegramToken || "").trim();
+  if (tgToken) {
+    result.telegram.configured = true;
+    try {
+      const meRes = await fetch(`https://api.telegram.org/bot${tgToken}/getMe`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      const meData = await meRes.json();
+      if (!meRes.ok || !meData.ok) {
+        throw new Error(meData.description || `HTTP ${meRes.status}`);
+      }
+      result.telegram.botInfo = {
+        id: meData.result.id,
+        username: meData.result.username,
+        firstName: meData.result.first_name,
+      };
+
+      const testText = [
+        `✅ <b>تست اتصال ربات ویزاکام موفقیت‌آمیز بود!</b>`,
+        `🤖 ربات: @${escapeHtml(meData.result.username)}`,
+        `🕒 زمان: ${escapeHtml(formatJalaliNow())}`,
+        `✨ <i>آینده‌ای بکام با ویزاکام</i>`,
+      ].join("\n");
+
+      const activeRecipients = (botConfig.telegramRecipients || []).filter((r) => r.active && r.chatId);
+      result.telegram.recipients = await Promise.all(
+        activeRecipients.map(async (r) => {
+          try {
+            await sendTelegramOne(tgToken, r.chatId, testText);
+            return { name: r.name, chatId: r.chatId, ok: true };
+          } catch (err) {
+            return { name: r.name, chatId: r.chatId, ok: false, error: err.message };
+          }
+        })
+      );
+    } catch (err) {
+      result.telegram.error = err.message;
+    }
+  }
+
+  const baleToken = (botConfig?.baleToken || "").trim();
+  if (baleToken) {
+    result.bale.configured = true;
+    const testPlain = `✅ تست اتصال ربات بله ویزاکام موفقیت‌آمیز بود!\n🕒 زمان: ${formatJalaliNow()}\n✨ آینده‌ای بکام با ویزاکام`;
+    const activeBale = (botConfig.baleRecipients || []).filter((r) => r.active && r.chatId);
+    result.bale.recipients = await Promise.all(
+      activeBale.map(async (r) => {
+        try {
+          await sendBaleOne(baleToken, r.chatId, testPlain);
+          return { name: r.name, chatId: r.chatId, ok: true };
+        } catch (err) {
+          return { name: r.name, chatId: r.chatId, ok: false, error: err.message };
+        }
+      })
+    );
+  }
+
+  return result;
 }

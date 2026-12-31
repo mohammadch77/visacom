@@ -1,6 +1,6 @@
 import { ICONS } from "./data.js";
 
-const ARTICLES = [
+const FALLBACK_ARTICLES = [
   {
     id: "startup-visa-2026",
     featured: true,
@@ -136,8 +136,24 @@ const ARTICLES = [
   },
 ];
 
+let ARTICLES = [];
 let activeCategory = "all";
 let searchQuery = "";
+
+async function loadLiveArticles() {
+  try {
+    const res = await fetch("/api/public/blog", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (data.ok && Array.isArray(data.articles)) {
+      ARTICLES = data.articles;
+      return;
+    }
+  } catch {
+    // keep fallback
+  }
+  ARTICLES = FALLBACK_ARTICLES;
+}
 
 function escapeHtml(str = "") {
   return String(str)
@@ -286,9 +302,11 @@ function renderBlog() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   const filters = document.getElementById("blog-filters");
   const searchInput = document.getElementById("blog-search");
+
+  await loadLiveArticles();
 
   filters?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-category]");
