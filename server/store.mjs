@@ -47,18 +47,48 @@ export function createStore(dataDir) {
     }
   }
 
+  function normalizeArticle(art) {
+    const slug = (art.slug || art.id || `post-${Date.now().toString(36)}`)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06FF-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const contentHtml =
+      (art.contentHtml || "").trim() ||
+      (Array.isArray(art.body) && art.body.length
+        ? art.body.map((p) => `<p>${String(p).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</p>`).join("\n")
+        : "");
+    return {
+      ...art,
+      slug: slug || art.id,
+      coverImage: art.coverImage || "",
+      coverAlt: art.coverAlt || "",
+      author: art.author || "تحریریه تخصصی ویزاکام",
+      tags: Array.isArray(art.tags) ? art.tags : [],
+      faqs: Array.isArray(art.faqs) ? art.faqs : [],
+      seoTitle: art.seoTitle || "",
+      seoDescription: art.seoDescription || "",
+      focusKeyword: art.focusKeyword || "",
+      contentHtml,
+    };
+  }
+
   async function init() {
     await fsp.mkdir(dataDir, { recursive: true });
+    await fsp.mkdir(path.join(dataDir, "uploads"), { recursive: true });
 
     // ۱. بارگذاری یا ایجاد اولیه CMS (خدمات + وبلاگ)
     const existingCms = readJsonSafe(cmsPath);
     if (existingCms && Array.isArray(existingCms.services) && Array.isArray(existingCms.articles)) {
-      cmsCache = existingCms;
+      cmsCache = {
+        ...existingCms,
+        articles: existingCms.articles.map(normalizeArticle),
+      };
     } else {
       cmsCache = {
         updatedAt: new Date().toISOString(),
         services: structuredClone(DEFAULT_SERVICES),
-        articles: structuredClone(DEFAULT_ARTICLES),
+        articles: structuredClone(DEFAULT_ARTICLES).map(normalizeArticle),
       };
       await writeJsonAtomic(cmsPath, cmsCache);
     }
@@ -113,6 +143,12 @@ export function createStore(dataDir) {
       if (!Array.isArray(settingsCache.bot.baleRecipients)) {
         settingsCache.bot.baleRecipients = [];
       }
+      if (typeof settingsCache.bot.telegramProxyUrl !== "string") {
+        settingsCache.bot.telegramProxyUrl = process.env.TELEGRAM_PROXY_URL?.trim() || "";
+      }
+      if (typeof settingsCache.bot.telegramProxySecret !== "string") {
+        settingsCache.bot.telegramProxySecret = process.env.TELEGRAM_PROXY_SECRET?.trim() || "";
+      }
     } else {
       const defaultUser = process.env.ADMIN_USER || "admin";
       const defaultPass = process.env.ADMIN_PASS || "Visacam@2026";
@@ -153,6 +189,8 @@ export function createStore(dataDir) {
         },
         bot: {
           telegramToken: process.env.TELEGRAM_BOT_TOKEN?.trim() || "",
+          telegramProxyUrl: process.env.TELEGRAM_PROXY_URL?.trim() || "",
+          telegramProxySecret: process.env.TELEGRAM_PROXY_SECRET?.trim() || "",
           telegramPollingEnabled: true,
           baleToken: process.env.BALE_BOT_TOKEN?.trim() || "",
           welcomeMessage:
@@ -189,8 +227,19 @@ export function createStore(dataDir) {
     return cmsCache.articles;
   }
 
+  function getArticleBySlug(slug) {
+    const clean = decodeURIComponent(String(slug || "")).trim().toLowerCase();
+    return (
+      cmsCache.articles.find(
+        (a) =>
+          (a.slug || "").toLowerCase() === clean ||
+          (a.id || "").toLowerCase() === clean
+      ) || null
+    );
+  }
+
   async function saveArticles(articles) {
-    cmsCache.articles = articles;
+    cmsCache.articles = articles.map(normalizeArticle);
     cmsCache.updatedAt = new Date().toISOString();
     await writeJsonAtomic(cmsPath, cmsCache);
     return cmsCache.articles;
@@ -304,6 +353,7 @@ export function createStore(dataDir) {
     getServiceById,
     saveServices,
     getArticles,
+    getArticleBySlug,
     saveArticles,
     getLeads,
     getLeadById,

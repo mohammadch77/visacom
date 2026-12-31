@@ -19,6 +19,7 @@ import {
 } from "./server/auth.mjs";
 import { dispatchLead, testBotConnections, formatJalaliNow } from "./server/messenger.mjs";
 import { createTelegramBotEngine } from "./server/telegram-bot.mjs";
+import { renderArticlePage, renderDynamicSitemap } from "./server/blog-renderer.mjs";
 import { checkRateLimit, recordSubmission } from "./server/rate-limiter.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -444,6 +445,8 @@ async function handleAdminApi(req, res, pathname) {
       const body = await readJsonBody(req);
       const saved = await store.saveBotConfig({
         telegramToken: String(body.telegramToken ?? "").trim(),
+        telegramProxyUrl: String(body.telegramProxyUrl ?? "").trim().replace(/\/+$/, ""),
+        telegramProxySecret: String(body.telegramProxySecret ?? "").trim(),
         telegramPollingEnabled: body.telegramPollingEnabled !== false,
         baleToken: String(body.baleToken ?? "").trim(),
         welcomeMessage: String(body.welcomeMessage ?? "").slice(0, 1000),
@@ -453,6 +456,31 @@ async function handleAdminApi(req, res, pathname) {
       tgEngine.startOrReload();
       return sendJson(res, 200, { ok: true, bot: saved, runtime: tgEngine.getStatus() });
     }
+  }
+
+  // Image Upload for Blog Cover & Rich Content (up to 5MB base64 dataUrl)
+  if (pathname === "/api/admin/upload" && req.method === "POST") {
+    let body;
+    try {
+      body = await readJsonBody(req, 7 * 1024 * 1024);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+    const dataUrl = String(body.dataUrl || "");
+    const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      return sendJson(res, 400, { ok: false, error: "فرمت تصویر مجاز نیست (فقط JPG, PNG, WebP, GIF)." });
+    }
+    const ext = match[1] === "jpeg" ? "jpg" : match[1];
+    const buf = Buffer.from(match[2], "base64");
+    if (buf.length > 5 * 1024 * 1024) {
+      return sendJson(res, 400, { ok: false, error: "حداکثر حجم تصویر ۵ مگابایت است." });
+    }
+    const uploadsDir = path.join(DATA_DIR, "uploads");
+    await fsp.mkdir(uploadsDir, { recursive: true });
+    const fileName = `img-${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+    await fsp.writeFile(path.join(uploadsDir, fileName), buf);
+    return sendJson(res, 200, { ok: true, url: `/uploads/${fileName}` });
   }
 
   // Test Bot Connection
@@ -533,6 +561,56 @@ const server = http.createServer(async (req, res) => {
   const { pathname } = urlObj;
 
   try {
+    // Dynamic SEO Sitemap including all published blog articles
+    if (pathname === "/sitemap.xml" && (req.method === "GET" || req.method === "HEAD")) {
+      const xml = renderDynamicSitemap(store.getArticles({ publishedOnly: true }));
+      res.writeHead(200, {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Content-Length": Buffer.byteLength(xml),
+      });
+      return res.end(req.method === "HEAD" ? undefined : xml);
+    }
+
+    // Uploaded blog media (/uploads/<filename>)
+    if (pathname.startsWith("/uploads/") && (req.method === "GET" || req.method === "HEAD")) {
+      const rawName = path.basename(decodeURIComponent(pathname.slice("/uploads/".length)));
+      const filePath = path.join(DATA_DIR, "uploads", rawName);
+      try {
+        const stat = await fsp.stat(filePath);
+        if (!stat.isFile()) throw new Error("not file");
+        const ext = path.extname(filePath).toLowerCase();
+        const content = await fsp.readFile(filePath);
+        res.writeHead(200, {
+          "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+          "Content-Length": content.length,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        });
+        return res.end(req.method === "HEAD" ? undefined : content);
+      } catch {
+        res.writeHead(404);
+        return res.end("Not Found");
+      }
+    }
+
+    // Dedicated SSR Blog Article Page (/blog/<slug>)
+    if (pathname.startsWith("/blog/") && pathname.length > "/blog/".length && (req.method === "GET" || req.method === "HEAD")) {
+      const slug = pathname.slice("/blog/".length).replace(/\/+$/, "");
+      const article = store.getArticleBySlug(slug);
+      if (!article || article.published === false) {
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(
+          `<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>مقاله یافت نشد | ویزاکام</title><link rel="stylesheet" href="/css/styles.css"></head><body style="display:grid;place-items:center;min-height:100vh;text-align:center;padding:24px;"><div><h1 style="color:#f3e5ab;">مقاله مورد نظر یافت نشد</h1><p style="color:#a7bdb0;">احتمالاً آدرس مقاله تغییر کرده یا حذف شده است.</p><a href="/blog" class="cta-button" style="display:inline-flex;width:auto;padding:10px 22px;text-decoration:none;">بازگشت به وبلاگ ویزاکام</a></div></body></html>`
+        );
+      }
+      const html = renderArticlePage(article, store.getArticles({ publishedOnly: true }));
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Length": Buffer.byteLength(html),
+        "X-Content-Type-Options": "nosniff",
+      });
+      return res.end(req.method === "HEAD" ? undefined : html);
+    }
+
     // Public dynamic CMS APIs
     if (pathname === "/api/public/services" && req.method === "GET") {
       return sendJson(res, 200, { ok: true, services: store.getServices() });

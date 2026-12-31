@@ -215,19 +215,24 @@
           <div id="form-builder-root" class="builder-stack"></div>
         </section>
 
-        <!-- تب ۴: مدیریت وبلاگ -->
+        <!-- تب ۴: مدیریت وبلاگ (Editorial CMS کامل مثل اسکانیاچی) -->
         <section class="admin-tab" data-panel="blog">
-          <div class="admin-card toolbar-card">
-            <div>
-              <h3 style="margin:0;">مقالات مجله ویزاکام</h3>
-              <small style="color:var(--text-muted);">هر تغییری بلافاصله در صفحه /blog منتشر می‌شود</small>
+          <div id="blog-list-view" class="builder-stack">
+            <div class="admin-card toolbar-card">
+              <div>
+                <h3 style="margin:0;">مدیریت حرفه‌ای وبلاگ و سئو (Editorial CMS)</h3>
+                <small style="color:var(--text-muted);">هر مقاله صفحه اختصاصی سئوشده در <code>/blog/slug</code> و نقشه سایت خودکار دارد</small>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a href="/blog" target="_blank" rel="noopener noreferrer" class="admin-ghost-btn">مشاهده وبلاگ زنده ↗</a>
+                <button type="button" id="add-article-btn" class="gold-btn-sm">+ نوشتن مقاله جدید</button>
+              </div>
             </div>
-            <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <button type="button" id="add-article-btn" class="admin-ghost-btn">+ افزودن مقاله جدید</button>
-              <button type="button" id="save-blog-btn" class="gold-btn-sm">ذخیره کل تغییرات وبلاگ</button>
-            </div>
+            <div id="blog-admin-list" class="blog-admin-grid"></div>
           </div>
-          <div id="blog-admin-list" class="blog-admin-grid"></div>
+
+          <!-- استودیو ویرایشگر کامل مقاله -->
+          <div id="blog-editor-view" class="builder-stack is-hidden"></div>
         </section>
 
         <!-- تب ۵: ربات تلگرام و بله -->
@@ -237,7 +242,7 @@
           <div class="bot-config-grid">
             <div class="admin-card">
               <div class="card-head-row">
-                <h3>تنظیمات توکن و موتور ربات</h3>
+                <h3>تنظیمات توکن، ورکر کلادفلر و موتور ربات</h3>
                 <button type="button" id="test-bot-btn" class="admin-ghost-btn">تست اتصال و ارسال پیام آزمایشی</button>
               </div>
               <div class="admin-form-stack">
@@ -246,6 +251,22 @@
                   <div class="secret-row">
                     <input id="bot-tg-token" type="password" class="text-input ltr-input" placeholder="123456789:AAH..." />
                     <button type="button" class="admin-ghost-btn" data-toggle-pass="bot-tg-token">نمایش</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="bot-tg-proxy">
+                    آدرس ورکر کلادفلر برای تلگرام (ضروری برای سرور ایران)
+                  </label>
+                  <input id="bot-tg-proxy" type="url" class="text-input ltr-input" placeholder="https://visacam-tg.your-subdomain.workers.dev" />
+                  <span class="field-hint">اگر خالی بماند به <code>https://api.telegram.org</code> وصل می‌شود. آدرس ورکر کلادفلر خود را بدون <code>/</code> انتهایی وارد کنید.</span>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="bot-tg-proxy-secret">کلید امنیتی ورکر کلادفلر (اختیاری — هدر X-Proxy-Secret)</label>
+                  <div class="secret-row">
+                    <input id="bot-tg-proxy-secret" type="password" class="text-input ltr-input" placeholder="اختیاری — در صورت تعریف PROXY_SECRET در ورکر" />
+                    <button type="button" class="admin-ghost-btn" data-toggle-pass="bot-tg-proxy-secret">نمایش</button>
                   </div>
                 </div>
 
@@ -264,8 +285,44 @@
 
                 <div class="field-group">
                   <label class="field-label" for="bot-welcome">پیام خوش‌آمدگویی منوی /start مدیران</label>
-                  <textarea id="bot-welcome" class="text-area" style="min-height:80px;"></textarea>
+                  <textarea id="bot-welcome" class="text-area" style="min-height:76px;"></textarea>
                 </div>
+
+                <!-- کد آماده Cloudflare Worker -->
+                <details class="worker-code-box">
+                  <summary>
+                    <span>کد آماده Cloudflare Worker برای عبور تلگرام از سرور ایران (کلیک برای مشاهده و کپی)</span>
+                  </summary>
+                  <div class="worker-code-inner">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                      <small style="color:var(--text-secondary);">این کد را در Cloudflare Dashboard → Workers &amp; Pages → Create Worker کپی و Deploy کنید:</small>
+                      <button type="button" id="copy-worker-code-btn" class="admin-ghost-btn">کپی کد ورکر</button>
+                    </div>
+                    <pre id="cf-worker-snippet" class="worker-pre">export default {
+  async fetch(request, env) {
+    if (env.PROXY_SECRET) {
+      const secret = request.headers.get("X-Proxy-Secret");
+      if (secret !== env.PROXY_SECRET) {
+        return new Response(JSON.stringify({ ok: false, description: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    }
+    const url = new URL(request.url);
+    const targetUrl = "https://api.telegram.org" + url.pathname + url.search;
+    const headers = new Headers(request.headers);
+    headers.delete("host");
+    headers.delete("x-proxy-secret");
+    return fetch(targetUrl, {
+      method: request.method,
+      headers,
+      body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body
+    });
+  }
+};</pre>
+                  </div>
+                </details>
 
                 <div id="bot-test-output" class="bot-test-output is-hidden"></div>
               </div>

@@ -642,8 +642,23 @@ function syncCurrentServiceFromDom() {
 }
 
 // ============================================================================
-// Tab 4: Blog CMS
+// Tab 4: Scaniachi-Grade Editorial Blog CMS (Full Studio Editor + SEO + Media)
 // ============================================================================
+function slugifyText(text = "") {
+  return String(text)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF\s-]+/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function showBlogListView() {
+  document.getElementById("blog-list-view")?.classList.remove("is-hidden");
+  document.getElementById("blog-editor-view")?.classList.add("is-hidden");
+}
+
 function renderBlogAdmin() {
   const listEl = document.getElementById("blog-admin-list");
   if (!listEl) return;
@@ -654,28 +669,35 @@ function renderBlogAdmin() {
   }
 
   listEl.innerHTML = state.articles
-    .map(
-      (art, idx) => `
-      <div class="admin-card blog-admin-card">
-        <div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <span class="st-badge ${art.published !== false ? "st-done" : "st-archived"}">${art.published !== false ? "منتشرشده" : "پیش‌نویس"}</span>
-            <span class="muted-tag">${esc(art.categoryLabel)}</span>
-            ${art.featured ? `<span class="st-badge st-in_progress">★ مقاله ویژه</span>` : ""}
+    .map((art, idx) => {
+      const slug = art.slug || art.id;
+      const thumb = art.coverImage
+        ? `<div class="blog-admin-thumb"><img src="${esc(art.coverImage)}" alt="${esc(art.title)}" loading="lazy" /></div>`
+        : "";
+      return `
+        <div class="admin-card blog-admin-card">
+          <div>
+            ${thumb}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <span class="st-badge ${art.published !== false ? "st-done" : "st-archived"}">${art.published !== false ? "منتشرشده" : "پیش‌نویس"}</span>
+              <span class="muted-tag">${esc(art.categoryLabel)}</span>
+              ${art.featured ? `<span class="st-badge st-in_progress">★ مقاله ویژه</span>` : ""}
+            </div>
+            <h4>${esc(art.title)}</h4>
+            <p>${esc(art.excerpt)}</p>
+            <div style="margin-top:6px;font-size:0.74rem;color:var(--text-muted);direction:ltr;text-align:right;">/blog/${esc(slug)}</div>
           </div>
-          <h4>${esc(art.title)}</h4>
-          <p>${esc(art.excerpt)}</p>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(212,175,55,0.12);padding-top:10px;">
-          <small style="color:var(--text-muted);">${esc(art.date)} • ${esc(art.readTime)}</small>
-          <div style="display:flex;gap:8px;">
-            <button type="button" class="admin-ghost-btn" data-edit-art="${idx}">ویرایش</button>
-            <button type="button" class="danger-btn-sm" data-del-art="${idx}">حذف</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid rgba(212,175,55,0.12);padding-top:10px;">
+            <small style="color:var(--text-muted);">${esc(art.date)} • ${esc(art.readTime)}</small>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a href="/blog/${encodeURIComponent(slug)}" target="_blank" rel="noopener noreferrer" class="admin-ghost-btn">مشاهده ↗</a>
+              <button type="button" class="admin-ghost-btn" data-edit-art="${idx}">ویرایش کامل</button>
+              <button type="button" class="danger-btn-sm" data-del-art="${idx}">حذف</button>
+            </div>
           </div>
         </div>
-      </div>
-    `
-    )
+      `;
+    })
     .join("");
 
   listEl.querySelectorAll("[data-edit-art]").forEach((btn) => {
@@ -683,14 +705,40 @@ function renderBlogAdmin() {
   });
 
   listEl.querySelectorAll("[data-del-art]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const idx = Number(btn.dataset.delArt);
-      if (!confirm("این مقاله حذف شود؟")) return;
+      if (!confirm("این مقاله برای همیشه حذف شود؟")) return;
       state.articles.splice(idx, 1);
-      renderBlogAdmin();
-      toast("حذف شد — برای اعمال نهایی روی «ذخیره کل تغییرات وبلاگ» کلیک کنید.");
+      try {
+        await api("/api/admin/blog", {
+          method: "PUT",
+          body: JSON.stringify({ articles: state.articles }),
+        });
+        toast("مقاله حذف و وبلاگ بروزرسانی شد.");
+        await loadAllData();
+      } catch (err) {
+        toast(err.message, true);
+      }
     });
   });
+}
+
+async function uploadImageFile(file) {
+  if (!file) return null;
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error("حجم تصویر نباید بیشتر از ۵ مگابایت باشد.");
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("خطا در خواندن فایل تصویر"));
+    reader.readAsDataURL(file);
+  });
+  const res = await api("/api/admin/upload", {
+    method: "POST",
+    body: JSON.stringify({ filename: file.name, dataUrl }),
+  });
+  return res.url;
 }
 
 function openArticleEditor(index = -1) {
@@ -698,136 +746,443 @@ function openArticleEditor(index = -1) {
   const art = isNew
     ? {
         id: `post-${Date.now().toString(36)}`,
+        slug: "",
         featured: false,
         published: true,
         category: "visa",
         categoryLabel: "ویزا و اقامت",
+        author: "تحریریه تخصصی ویزاکام",
+        coverImage: "",
+        coverAlt: "",
         title: "",
         excerpt: "",
         date: "دی ۱۴۰۵",
         readTime: "۵ دقیقه مطالعه",
         quote: "",
         serviceCtaLabel: "ارزیابی رایگان پرونده ویزا و اقامت",
-        body: [""],
-        bulletsHeading: "نکات کلیدی:",
+        contentHtml: "<p>مقدمه مقاله را اینجا بنویسید...</p>",
+        bulletsHeading: "نکات کلیدی این مقاله:",
         bullets: [],
+        tags: [],
+        faqs: [],
+        seoTitle: "",
+        seoDescription: "",
+        focusKeyword: "",
       }
     : structuredClone(state.articles[index]);
 
-  openModal(`
-    <div class="overlay-panel" role="document">
-      <div class="overlay-header">
-        <div class="overlay-title-group">
-          <div>
-            <div class="overlay-kicker">مدیریت محتوای مجله ویزاکام</div>
-            <h2 class="overlay-title">${isNew ? "افزودن مقاله جدید" : "ویرایش مقاله"}</h2>
-          </div>
-        </div>
-        <button type="button" class="overlay-close" data-close-modal>✕</button>
-      </div>
-      <div class="overlay-body">
-        <div class="admin-form-stack">
-          <div class="field-group">
-            <label class="field-label">عنوان مقاله</label>
-            <input id="art-title" type="text" class="text-input" value="${esc(art.title)}" />
-          </div>
-          <div class="field-grid-2">
-            <div class="field-group">
-              <label class="field-label">دسته‌بندی</label>
-              <select id="art-cat" class="select-input">
-                <option value="visa" ${art.category === "visa" ? "selected" : ""}>ویزا و اقامت</option>
-                <option value="commerce" ${art.category === "commerce" ? "selected" : ""}>بازرگانی و تجارت</option>
-                <option value="investment" ${art.category === "investment" ? "selected" : ""}>جذب سرمایه‌گذاری</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label">تاریخ و زمان مطالعه</label>
-              <div style="display:flex;gap:8px;">
-                <input id="art-date" type="text" class="text-input" value="${esc(art.date)}" placeholder="دی ۱۴۰۵" />
-                <input id="art-read" type="text" class="text-input" value="${esc(art.readTime)}" placeholder="۵ دقیقه" />
-              </div>
-            </div>
-          </div>
-          <div style="display:flex;gap:18px;flex-wrap:wrap;">
-            <label class="toggle-row"><input type="checkbox" id="art-pub" ${art.published !== false ? "checked" : ""} /><span>منتشر شده روی سایت</span></label>
-            <label class="toggle-row"><input type="checkbox" id="art-feat" ${art.featured ? "checked" : ""} /><span>نمایش به عنوان مقاله ویژه بالای وبلاگ</span></label>
-          </div>
-          <div class="field-group">
-            <label class="field-label">خلاصه مقاله (نمایش در کارت وبلاگ)</label>
-            <textarea id="art-excerpt" class="text-area" style="min-height:68px;">${esc(art.excerpt)}</textarea>
-          </div>
-          <div class="field-group">
-            <label class="field-label">متن کامل مقاله (هر پاراگراف در یک خط جدید)</label>
-            <textarea id="art-body" class="text-area" style="min-height:130px;">${esc((art.body || []).join("\n"))}</textarea>
-          </div>
-          <div class="field-group">
-            <label class="field-label">تیتر لیست نکات کلیدی</label>
-            <input id="art-bhead" type="text" class="text-input" value="${esc(art.bulletsHeading || "")}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label">نکات کلیدی (هر مورد در یک خط)</label>
-            <textarea id="art-bullets" class="text-area" style="min-height:80px;">${esc((art.bullets || []).join("\n"))}</textarea>
-          </div>
-          <div class="field-grid-2">
-            <div class="field-group">
-              <label class="field-label">نقل‌قول برجسته (برای مقاله ویژه)</label>
-              <input id="art-quote" type="text" class="text-input" value="${esc(art.quote || "")}" />
-            </div>
-            <div class="field-group">
-              <label class="field-label">متن دکمه ارزیابی انتهای مقاله</label>
-              <input id="art-cta" type="text" class="text-input" value="${esc(art.serviceCtaLabel || "ارزیابی تخصصی")}" />
-            </div>
-          </div>
+  if (!art.contentHtml && Array.isArray(art.body)) {
+    art.contentHtml = art.body.map((p) => `<p>${esc(p)}</p>`).join("\n");
+  }
+  let workingFaqs = Array.isArray(art.faqs) ? structuredClone(art.faqs) : [];
+  let sourceMode = false;
+
+  const listView = document.getElementById("blog-list-view");
+  const editorView = document.getElementById("blog-editor-view");
+  listView.classList.add("is-hidden");
+  editorView.classList.remove("is-hidden");
+
+  editorView.innerHTML = `
+    <div class="admin-card toolbar-card">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button type="button" id="studio-back-btn" class="admin-ghost-btn">→ بازگشت به لیست مقالات</button>
+        <div>
+          <h3 style="margin:0;">${isNew ? "نگارش مقاله جدید" : `ویرایش مقاله: ${esc(art.title)}`}</h3>
+          <small style="color:var(--text-muted);">استودیو کامل تولید محتوا، تصویر کاور، FAQ و سئوی گوگل</small>
         </div>
       </div>
-      <div class="overlay-footer">
-        <button type="button" class="admin-ghost-btn" data-close-modal>انصراف</button>
-        <button type="button" id="art-apply-btn" class="gold-btn-sm">اعمال و انتشار در وبلاگ</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${!isNew ? `<a href="/blog/${encodeURIComponent(art.slug || art.id)}" target="_blank" rel="noopener noreferrer" class="admin-ghost-btn">مشاهده صفحه زنده ↗</a>` : ""}
+        <button type="button" id="studio-save-btn" class="gold-btn-sm">ذخیره و انتشار در سایت</button>
       </div>
     </div>
-  `);
 
-  document.getElementById("art-apply-btn").addEventListener("click", async () => {
-    const title = document.getElementById("art-title").value.trim();
+    <div class="studio-grid">
+      <!-- ستون اصلی محتوا -->
+      <div class="builder-stack">
+        <div class="admin-card admin-form-stack">
+          <div class="field-group">
+            <label class="field-label" for="st-title">عنوان اصلی مقاله (H1)</label>
+            <input id="st-title" type="text" class="text-input" value="${esc(art.title)}" placeholder="عنوان جذاب و سئوشده مقاله..." />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="st-slug">آدرس یکتای مقاله (URL Slug)</label>
+            <div class="secret-row">
+              <input id="st-slug" type="text" class="text-input ltr-input" value="${esc(art.slug || "")}" placeholder="startup-visa-europe-2026" />
+              <button type="button" id="st-auto-slug" class="admin-ghost-btn">ساخت خودکار</button>
+            </div>
+            <span class="field-hint">آدرس نهایی: <code dir="ltr">https://www.visaleaks.ir/blog/<span id="st-slug-preview">${esc(art.slug || art.id)}</span></code></span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="st-excerpt">چکیده / خلاصه مقاله (نمایش در کارت وبلاگ و بالای مقاله)</label>
+            <textarea id="st-excerpt" class="text-area" style="min-height:72px;">${esc(art.excerpt || "")}</textarea>
+          </div>
+
+          <!-- ویرایشگر پیشرفته متن -->
+          <div class="field-group">
+            <label class="field-label">متن کامل مقاله (ویرایشگر بصری + سورس HTML)</label>
+            <div class="wysiwyg-shell">
+              <div class="wysiwyg-toolbar" id="wysiwyg-toolbar">
+                <button type="button" class="w-btn" data-cmd="h2">H2 تیتر</button>
+                <button type="button" class="w-btn" data-cmd="h3">H3 زیرتیتر</button>
+                <button type="button" class="w-btn" data-cmd="bold"><b>B</b></button>
+                <button type="button" class="w-btn" data-cmd="italic"><i>I</i></button>
+                <button type="button" class="w-btn" data-cmd="ul">لیست نقطه‌ای</button>
+                <button type="button" class="w-btn" data-cmd="ol">لیست عددی</button>
+                <button type="button" class="w-btn" data-cmd="quote">نقل‌قول / کادر طلایی</button>
+                <button type="button" class="w-btn" data-cmd="link">درج لینک</button>
+                <button type="button" class="w-btn" data-cmd="image">آپلود عکس در متن</button>
+                <button type="button" class="w-btn" id="w-source-toggle" style="margin-right:auto;">سورس HTML</button>
+              </div>
+              <div id="wysiwyg-editor" class="wysiwyg-editor" contenteditable="true">${art.contentHtml || ""}</div>
+              <textarea id="wysiwyg-source" class="wysiwyg-source is-hidden">${esc(art.contentHtml || "")}</textarea>
+              <input type="file" id="inline-img-input" accept="image/*" class="is-hidden" />
+            </div>
+          </div>
+        </div>
+
+        <!-- نکات کلیدی و پرسش‌های متداول (FAQ Schema) -->
+        <div class="admin-card admin-form-stack">
+          <h3 style="margin:0;color:var(--accent-gold-light);">نکات کلیدی و پرسش‌های متداول (FAQ)</h3>
+          <div class="field-group">
+            <label class="field-label" for="st-bhead">تیتر کادر نکات کلیدی</label>
+            <input id="st-bhead" type="text" class="text-input" value="${esc(art.bulletsHeading || "")}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-bullets">لیست نکات کلیدی (هر مورد در یک خط)</label>
+            <textarea id="st-bullets" class="text-area" style="min-height:84px;">${esc((art.bullets || []).join("\n"))}</textarea>
+          </div>
+          <div style="border-top:1px solid rgba(212,175,55,0.14);padding-top:12px;">
+            <div class="card-head-row" style="margin-bottom:10px;">
+              <h3 style="font-size:0.92rem;">پرسش‌های متداول صفحه مقاله (تولید خودکار اسکیما FAQ گوگل)</h3>
+              <button type="button" id="st-add-faq" class="admin-ghost-btn">+ افزودن سؤال و جواب</button>
+            </div>
+            <div id="st-faq-list" class="builder-stack"></div>
+          </div>
+        </div>
+
+        <!-- پنل کامل سئو + پیش‌نمایش زنده گوگل -->
+        <div class="admin-card admin-form-stack">
+          <h3 style="margin:0;color:var(--accent-gold-light);">تنظیمات تخصصی سئو و پیش‌نمایش گوگل</h3>
+          <div class="serp-preview">
+            <div class="serp-url" id="serp-url">https://www.visaleaks.ir/blog/${esc(art.slug || art.id)}</div>
+            <div class="serp-title" id="serp-title">${esc(art.seoTitle || art.title || "عنوان مقاله در نتایج گوگل")}</div>
+            <div class="serp-desc" id="serp-desc">${esc(art.seoDescription || art.excerpt || "توضیحات متا که زیر عنوان مقاله در گوگل نمایش داده می‌شود...")}</div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-seo-title">عنوان سئو (Meta Title) <span id="st-seo-title-cnt" class="char-meter">0 / 60</span></label>
+            <input id="st-seo-title" type="text" class="text-input" value="${esc(art.seoTitle || "")}" placeholder="در صورت خالی بودن از عنوان اصلی استفاده می‌شود" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-seo-desc">توضیحات متا (Meta Description) <span id="st-seo-desc-cnt" class="char-meter">0 / 160</span></label>
+            <textarea id="st-seo-desc" class="text-area" style="min-height:70px;" placeholder="توضیح جذاب برای افزایش نرخ کلیک در گوگل...">${esc(art.seoDescription || "")}</textarea>
+          </div>
+          <div class="field-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="st-keyword">کلمه کلیدی کانونی (Focus Keyword)</label>
+              <input id="st-keyword" type="text" class="text-input" value="${esc(art.focusKeyword || "")}" placeholder="مثلاً: ویزای استارتاپ اروپا" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="st-tags">برچسب‌ها (با کاما یا ویرگول جدا کنید)</label>
+              <input id="st-tags" type="text" class="text-input" value="${esc((art.tags || []).join("، "))}" placeholder="ویزای استارتاپ، اقامت اروپا، مهاجرت" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ستون کناری انتشار و تصویر شاخص -->
+      <div class="builder-stack">
+        <div class="admin-card admin-form-stack">
+          <h3 style="margin:0;color:var(--accent-gold-light);">انتشار و دسته‌بندی</h3>
+          <label class="toggle-row"><input type="checkbox" id="st-pub" ${art.published !== false ? "checked" : ""} /><span>وضعیت: منتشرشده روی سایت</span></label>
+          <label class="toggle-row"><input type="checkbox" id="st-feat" ${art.featured ? "checked" : ""} /><span>نمایش به عنوان مقاله ویژه بالای وبلاگ</span></label>
+
+          <div class="field-group">
+            <label class="field-label" for="st-cat">دسته‌بندی مقاله</label>
+            <select id="st-cat" class="select-input">
+              <option value="visa" ${art.category === "visa" ? "selected" : ""}>ویزا و اقامت</option>
+              <option value="commerce" ${art.category === "commerce" ? "selected" : ""}>بازرگانی و تجارت</option>
+              <option value="investment" ${art.category === "investment" ? "selected" : ""}>جذب سرمایه‌گذاری</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-author">نام نویسنده</label>
+            <input id="st-author" type="text" class="text-input" value="${esc(art.author || "تحریریه تخصصی ویزاکام")}" />
+          </div>
+          <div class="field-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="st-date">تاریخ انتشار</label>
+              <input id="st-date" type="text" class="text-input" value="${esc(art.date || "دی ۱۴۰۵")}" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="st-read">زمان مطالعه</label>
+              <input id="st-read" type="text" class="text-input" value="${esc(art.readTime || "۵ دقیقه مطالعه")}" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-cta">متن دکمه ارزیابی در صفحه مقاله</label>
+            <input id="st-cta" type="text" class="text-input" value="${esc(art.serviceCtaLabel || "شروع ارزیابی تخصصی")}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-quote">نقل‌قول کوتاه (اختیاری)</label>
+            <input id="st-quote" type="text" class="text-input" value="${esc(art.quote || "")}" />
+          </div>
+        </div>
+
+        <!-- آپلود تصویر شاخص / کاور مقاله -->
+        <div class="admin-card admin-form-stack">
+          <h3 style="margin:0;color:var(--accent-gold-light);">تصویر شاخص (کاور مقاله)</h3>
+          <div class="cover-upload-box">
+            <img id="st-cover-preview" class="cover-preview-img ${art.coverImage ? "" : "is-hidden"}" src="${esc(art.coverImage || "")}" alt="پیش‌نمایش کاور" />
+            <input type="file" id="st-cover-file" accept="image/*" class="is-hidden" />
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button type="button" id="st-cover-pick" class="gold-btn-sm">آپلود تصویر کاور</button>
+              <button type="button" id="st-cover-clear" class="danger-btn-sm ${art.coverImage ? "" : "is-hidden"}">حذف کاور</button>
+            </div>
+            <small style="color:var(--text-muted);">فرمت JPG, PNG یا WebP تا ۵ مگابایت</small>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-cover-url">یا لینک مستقیم تصویر کاور</label>
+            <input id="st-cover-url" type="text" class="text-input ltr-input" value="${esc(art.coverImage || "")}" placeholder="/uploads/..." />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="st-cover-alt">متن جایگزین تصویر (Alt سئو)</label>
+            <input id="st-cover-alt" type="text" class="text-input" value="${esc(art.coverAlt || "")}" placeholder="توضیح کوتاه تصویر برای گوگل..." />
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const editorDiv = document.getElementById("wysiwyg-editor");
+  const sourceTa = document.getElementById("wysiwyg-source");
+  const sourceToggle = document.getElementById("w-source-toggle");
+
+  // رندر لیست FAQ
+  function renderFaqs() {
+    const box = document.getElementById("st-faq-list");
+    if (!workingFaqs.length) {
+      box.innerHTML = `<small style="color:var(--text-muted);">هنوز سؤالی اضافه نشده است.</small>`;
+      return;
+    }
+    box.innerHTML = workingFaqs
+      .map(
+        (f, i) => `
+        <div class="faq-editor-row" data-faq-idx="${i}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:0.82rem;color:var(--accent-gold-light);">سؤال ${i + 1}</strong>
+            <button type="button" class="danger-btn-sm" data-faq-del="${i}">حذف</button>
+          </div>
+          <input type="text" class="text-input" data-faq-q value="${esc(f.q)}" placeholder="متن پرسش..." />
+          <textarea class="text-area" style="min-height:60px;" data-faq-a placeholder="پاسخ دقیق...">${esc(f.a)}</textarea>
+        </div>
+      `
+      )
+      .join("");
+
+    box.querySelectorAll("[data-faq-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncFaqsFromDom();
+        workingFaqs.splice(Number(btn.dataset.faqDel), 1);
+        renderFaqs();
+      });
+    });
+  }
+
+  function syncFaqsFromDom() {
+    const rows = document.querySelectorAll(".faq-editor-row[data-faq-idx]");
+    workingFaqs = Array.from(rows).map((row) => ({
+      q: row.querySelector("[data-faq-q]").value.trim(),
+      a: row.querySelector("[data-faq-a]").value.trim(),
+    }));
+  }
+
+  document.getElementById("st-add-faq").addEventListener("click", () => {
+    syncFaqsFromDom();
+    workingFaqs.push({ q: "", a: "" });
+    renderFaqs();
+  });
+  renderFaqs();
+
+  // پیش‌نمایش زنده SERP و شمارنده سئو
+  function updateSerpPreview() {
+    const titleVal = document.getElementById("st-title").value.trim();
+    const slugVal = document.getElementById("st-slug").value.trim() || art.id;
+    const excerptVal = document.getElementById("st-excerpt").value.trim();
+    const seoT = document.getElementById("st-seo-title").value.trim();
+    const seoD = document.getElementById("st-seo-desc").value.trim();
+
+    document.getElementById("st-slug-preview").textContent = slugVal;
+    document.getElementById("serp-url").textContent = `https://www.visaleaks.ir/blog/${slugVal}`;
+    document.getElementById("serp-title").textContent = seoT || titleVal || "عنوان مقاله در نتایج گوگل";
+    document.getElementById("serp-desc").textContent = seoD || excerptVal || "توضیحات متا...";
+    document.getElementById("st-seo-title-cnt").textContent = `${(seoT || titleVal).length} / 60`;
+    document.getElementById("st-seo-desc-cnt").textContent = `${(seoD || excerptVal).length} / 160`;
+  }
+
+  ["st-title", "st-slug", "st-excerpt", "st-seo-title", "st-seo-desc"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", updateSerpPreview);
+  });
+  updateSerpPreview();
+
+  document.getElementById("st-auto-slug").addEventListener("click", () => {
+    const generated = slugifyText(document.getElementById("st-title").value);
+    document.getElementById("st-slug").value = generated || art.id;
+    updateSerpPreview();
+  });
+
+  // نوار ابزار ویرایشگر WYSIWYG
+  document.getElementById("wysiwyg-toolbar").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cmd]");
+    if (!btn) return;
+    const cmd = btn.dataset.cmd;
+    if (sourceMode) {
+      toast("برای استفاده از ابزارهای بصری ابتدا از حالت سورس HTML خارج شوید.", true);
+      return;
+    }
+    editorDiv.focus();
+    if (cmd === "h2") document.execCommand("formatBlock", false, "h2");
+    else if (cmd === "h3") document.execCommand("formatBlock", false, "h3");
+    else if (cmd === "bold") document.execCommand("bold");
+    else if (cmd === "italic") document.execCommand("italic");
+    else if (cmd === "ul") document.execCommand("insertUnorderedList");
+    else if (cmd === "ol") document.execCommand("insertOrderedList");
+    else if (cmd === "quote") {
+      document.execCommand("insertHTML", false, `<blockquote class="gold-callout">نکته مهم یا نقل‌قول کلیدی...</blockquote><p></p>`);
+    } else if (cmd === "link") {
+      const href = prompt("آدرس لینک (URL) را وارد کنید:", "https://");
+      if (href) document.execCommand("createLink", false, href);
+    } else if (cmd === "image") {
+      document.getElementById("inline-img-input").click();
+    }
+  });
+
+  document.getElementById("inline-img-input").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      toast("در حال آپلود تصویر داخل متن...");
+      const url = await uploadImageFile(file);
+      editorDiv.focus();
+      document.execCommand("insertHTML", false, `<img src="${url}" alt="${esc(file.name)}" /><p></p>`);
+      toast("تصویر با موفقیت در متن درج شد ✅");
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  sourceToggle.addEventListener("click", () => {
+    sourceMode = !sourceMode;
+    sourceToggle.classList.toggle("is-active", sourceMode);
+    if (sourceMode) {
+      sourceTa.value = editorDiv.innerHTML;
+      editorDiv.classList.add("is-hidden");
+      sourceTa.classList.remove("is-hidden");
+    } else {
+      editorDiv.innerHTML = sourceTa.value;
+      sourceTa.classList.add("is-hidden");
+      editorDiv.classList.remove("is-hidden");
+    }
+  });
+
+  // آپلود کاور
+  const coverPreview = document.getElementById("st-cover-preview");
+  const coverUrlInput = document.getElementById("st-cover-url");
+  const coverClearBtn = document.getElementById("st-cover-clear");
+  const coverFileInput = document.getElementById("st-cover-file");
+
+  function setCoverUi(url) {
+    coverUrlInput.value = url;
+    if (url) {
+      coverPreview.src = url;
+      coverPreview.classList.remove("is-hidden");
+      coverClearBtn.classList.remove("is-hidden");
+    } else {
+      coverPreview.src = "";
+      coverPreview.classList.add("is-hidden");
+      coverClearBtn.classList.add("is-hidden");
+    }
+  }
+
+  document.getElementById("st-cover-pick").addEventListener("click", () => coverFileInput.click());
+  coverClearBtn.addEventListener("click", () => setCoverUi(""));
+  coverUrlInput.addEventListener("input", () => setCoverUi(coverUrlInput.value.trim()));
+  coverFileInput.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      toast("در حال آپلود تصویر کاور...");
+      const url = await uploadImageFile(file);
+      setCoverUi(url);
+      toast("تصویر کاور آپلود شد ✅");
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  // بازگشت
+  document.getElementById("studio-back-btn").addEventListener("click", showBlogListView);
+
+  // ذخیره و انتشار مقاله
+  document.getElementById("studio-save-btn").addEventListener("click", async () => {
+    const title = document.getElementById("st-title").value.trim();
     if (!title) return toast("عنوان مقاله الزامی است.", true);
 
-    const cat = document.getElementById("art-cat").value;
+    syncFaqsFromDom();
+    const contentHtml = (sourceMode ? sourceTa.value : editorDiv.innerHTML).trim();
+    const cat = document.getElementById("st-cat").value;
     const catMap = { visa: "ویزا و اقامت", commerce: "بازرگانی و تجارت", investment: "جذب سرمایه‌گذاری" };
-    const isFeatured = document.getElementById("art-feat").checked;
+    const isFeatured = document.getElementById("st-feat").checked;
+    const rawSlug = document.getElementById("st-slug").value.trim() || slugifyText(title) || art.id;
+    const tags = document
+      .getElementById("st-tags")
+      .value.split(/[,،]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
 
     const nextArt = {
       id: art.id,
+      slug: rawSlug,
       featured: isFeatured,
-      published: document.getElementById("art-pub").checked,
+      published: document.getElementById("st-pub").checked,
       category: cat,
       categoryLabel: catMap[cat] || "ویزا و اقامت",
+      author: document.getElementById("st-author").value.trim() || "تحریریه تخصصی ویزاکام",
+      coverImage: coverUrlInput.value.trim(),
+      coverAlt: document.getElementById("st-cover-alt").value.trim(),
       title,
-      excerpt: document.getElementById("art-excerpt").value.trim(),
-      date: document.getElementById("art-date").value.trim() || "دی ۱۴۰۵",
-      readTime: document.getElementById("art-read").value.trim() || "۵ دقیقه مطالعه",
-      quote: document.getElementById("art-quote").value.trim(),
-      serviceCtaLabel: document.getElementById("art-cta").value.trim() || "ارزیابی تخصصی",
-      body: document.getElementById("art-body").value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
-      bulletsHeading: document.getElementById("art-bhead").value.trim(),
-      bullets: document.getElementById("art-bullets").value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
+      excerpt: document.getElementById("st-excerpt").value.trim(),
+      date: document.getElementById("st-date").value.trim() || "دی ۱۴۰۵",
+      readTime: document.getElementById("st-read").value.trim() || "۵ دقیقه مطالعه",
+      quote: document.getElementById("st-quote").value.trim(),
+      serviceCtaLabel: document.getElementById("st-cta").value.trim() || "شروع ارزیابی تخصصی",
+      contentHtml,
+      bulletsHeading: document.getElementById("st-bhead").value.trim(),
+      bullets: document.getElementById("st-bullets").value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
+      tags,
+      faqs: workingFaqs.filter((f) => f.q && f.a),
+      seoTitle: document.getElementById("st-seo-title").value.trim(),
+      seoDescription: document.getElementById("st-seo-desc").value.trim(),
+      focusKeyword: document.getElementById("st-keyword").value.trim(),
     };
 
-    if (isFeatured) {
-      state.articles.forEach((a) => (a.featured = false));
-    }
-    if (isNew) {
-      state.articles.unshift(nextArt);
-    } else {
-      state.articles[index] = nextArt;
-    }
+    if (isFeatured) state.articles.forEach((a) => (a.featured = false));
+    if (isNew) state.articles.unshift(nextArt);
+    else state.articles[index] = nextArt;
 
     try {
       await api("/api/admin/blog", {
         method: "PUT",
         body: JSON.stringify({ articles: state.articles }),
       });
-      toast("مقاله با موفقیت ذخیره و روی /blog منتشر شد ✅");
-      closeModal();
+      toast("مقاله با موفقیت ذخیره و صفحه اختصاصی آن منتشر شد ✅");
+      showBlogListView();
       await loadAllData();
     } catch (err) {
       toast(err.message, true);
@@ -863,6 +1218,8 @@ function renderBotCenter() {
   `;
 
   document.getElementById("bot-tg-token").value = cfg.telegramToken || "";
+  document.getElementById("bot-tg-proxy").value = cfg.telegramProxyUrl || "";
+  document.getElementById("bot-tg-proxy-secret").value = cfg.telegramProxySecret || "";
   document.getElementById("bot-tg-polling").checked = cfg.telegramPollingEnabled !== false;
   document.getElementById("bot-bale-token").value = cfg.baleToken || "";
   document.getElementById("bot-welcome").value = cfg.welcomeMessage || "";
@@ -1022,17 +1379,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // Blog Actions
-  document.getElementById("add-article-btn").addEventListener("click", () => openArticleEditor(-1));
-  document.getElementById("save-blog-btn").addEventListener("click", async () => {
+  document.getElementById("add-article-btn")?.addEventListener("click", () => openArticleEditor(-1));
+
+  // Copy Cloudflare Worker snippet
+  document.getElementById("copy-worker-code-btn")?.addEventListener("click", async () => {
+    const code = document.getElementById("cf-worker-snippet")?.textContent || "";
     try {
-      await api("/api/admin/blog", {
-        method: "PUT",
-        body: JSON.stringify({ articles: state.articles }),
-      });
-      toast("تغییرات وبلاگ ذخیره و منتشر شد ✅");
-      await loadAllData();
-    } catch (err) {
-      toast(err.message, true);
+      await navigator.clipboard.writeText(code);
+      toast("کد Cloudflare Worker کپی شد ✅");
+    } catch {
+      toast("لطفاً متن کد را به صورت دستی کپی کنید.", true);
     }
   });
 
@@ -1079,6 +1435,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const payload = {
         ...state.botConfig,
         telegramToken: document.getElementById("bot-tg-token").value.trim(),
+        telegramProxyUrl: document.getElementById("bot-tg-proxy").value.trim(),
+        telegramProxySecret: document.getElementById("bot-tg-proxy-secret").value.trim(),
         telegramPollingEnabled: document.getElementById("bot-tg-polling").checked,
         baleToken: document.getElementById("bot-bale-token").value.trim(),
         welcomeMessage: document.getElementById("bot-welcome").value.trim(),

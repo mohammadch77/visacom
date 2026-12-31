@@ -112,17 +112,32 @@ export function buildLeadInlineKeyboard(referenceId) {
   };
 }
 
-async function sendTelegramOne(token, chatId, htmlMessage, replyMarkup) {
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+export function getTelegramApiBase(botConfig) {
+  const custom = (botConfig?.telegramProxyUrl || "").trim().replace(/\/+$/, "");
+  return custom || "https://api.telegram.org";
+}
+
+export function getTelegramHeaders(botConfig, extra = {}) {
+  const headers = { "Content-Type": "application/json", ...extra };
+  const secret = (botConfig?.telegramProxySecret || "").trim();
+  if (secret) {
+    headers["X-Proxy-Secret"] = secret;
+  }
+  return headers;
+}
+
+async function sendTelegramOne(botConfig, token, chatId, htmlMessage, replyMarkup) {
+  const base = getTelegramApiBase(botConfig);
+  const res = await fetch(`${base}/bot${token}/sendMessage`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: getTelegramHeaders(botConfig),
     body: JSON.stringify({
       chat_id: chatId,
       text: htmlMessage,
       parse_mode: "HTML",
       ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     }),
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(15000),
   });
 
   const data = await res.json().catch(() => ({}));
@@ -173,7 +188,7 @@ export async function dispatchLead({ service, lead, referenceId, timestamp, botC
 
   const tgPromises = tgTargets.map(async (r) => {
     try {
-      await sendTelegramOne(tgToken, r.chatId, htmlMessage, replyMarkup);
+      await sendTelegramOne(botConfig, tgToken, r.chatId, htmlMessage, replyMarkup);
       return { name: r.name, chatId: r.chatId, status: "sent" };
     } catch (err) {
       return { name: r.name, chatId: r.chatId, status: `failed: ${err.message}` };
@@ -233,9 +248,12 @@ export async function testBotConnections(botConfig) {
   const tgToken = (botConfig?.telegramToken || "").trim();
   if (tgToken) {
     result.telegram.configured = true;
+    const base = getTelegramApiBase(botConfig);
+    result.telegram.endpoint = base;
     try {
-      const meRes = await fetch(`https://api.telegram.org/bot${tgToken}/getMe`, {
-        signal: AbortSignal.timeout(10000),
+      const meRes = await fetch(`${base}/bot${tgToken}/getMe`, {
+        headers: getTelegramHeaders(botConfig),
+        signal: AbortSignal.timeout(12000),
       });
       const meData = await meRes.json();
       if (!meRes.ok || !meData.ok) {
@@ -250,6 +268,7 @@ export async function testBotConnections(botConfig) {
       const testText = [
         `✅ <b>تست اتصال ربات ویزاکام موفقیت‌آمیز بود!</b>`,
         `🤖 ربات: @${escapeHtml(meData.result.username)}`,
+        `🌐 مسیر اتصال: <code>${escapeHtml(base)}</code>`,
         `🕒 زمان: ${escapeHtml(formatJalaliNow())}`,
         `✨ <i>آینده‌ای بکام با ویزاکام</i>`,
       ].join("\n");
@@ -258,7 +277,7 @@ export async function testBotConnections(botConfig) {
       result.telegram.recipients = await Promise.all(
         activeRecipients.map(async (r) => {
           try {
-            await sendTelegramOne(tgToken, r.chatId, testText);
+            await sendTelegramOne(botConfig, tgToken, r.chatId, testText);
             return { name: r.name, chatId: r.chatId, ok: true };
           } catch (err) {
             return { name: r.name, chatId: r.chatId, ok: false, error: err.message };

@@ -1,4 +1,10 @@
-import { escapeHtml, getStatusLabel, buildLeadInlineKeyboard } from "./messenger.mjs";
+import {
+  escapeHtml,
+  getStatusLabel,
+  buildLeadInlineKeyboard,
+  getTelegramApiBase,
+  getTelegramHeaders,
+} from "./messenger.mjs";
 
 /**
  * موتور کامل و تعاملی ربات تلگرام ویزاکام (Long-Polling + منوی مدیریت + تغییر وضعیت زنده)
@@ -21,9 +27,11 @@ export function createTelegramBotEngine(store) {
   }
 
   async function tgCall(token, method, payload = {}) {
-    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    const cfg = store.getBotConfig();
+    const base = getTelegramApiBase(cfg);
+    const res = await fetch(`${base}/bot${token}/${method}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getTelegramHeaders(cfg),
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(35000),
     });
@@ -274,8 +282,13 @@ export function createTelegramBotEngine(store) {
     while (running && activeToken === token) {
       try {
         abortController = new AbortController();
-        const url = `https://api.telegram.org/bot${token}/getUpdates?timeout=25&offset=${offset}`;
-        const res = await fetch(url, { signal: abortController.signal });
+        const cfg = store.getBotConfig();
+        const base = getTelegramApiBase(cfg);
+        const url = `${base}/bot${token}/getUpdates?timeout=25&offset=${offset}`;
+        const res = await fetch(url, {
+          headers: getTelegramHeaders(cfg),
+          signal: abortController.signal,
+        });
         const data = await res.json();
         lastPollAt = new Date().toISOString();
 
@@ -337,6 +350,7 @@ export function createTelegramBotEngine(store) {
       running,
       configured: Boolean((cfg.telegramToken || "").trim()),
       pollingEnabled: cfg.telegramPollingEnabled !== false,
+      proxyUrl: (cfg.telegramProxyUrl || "").trim(),
       botInfo,
       lastError,
       lastPollAt,
